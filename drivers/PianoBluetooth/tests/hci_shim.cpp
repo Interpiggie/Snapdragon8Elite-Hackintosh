@@ -265,10 +265,185 @@ static void testOversizedUnknownDropAndA2dpReassembly()
   assert((toCtrl[1] == std::vector<uint8_t>{0x01, 0x03, 0x0c, 0x00}));
 }
 
+static void testScoPcmPreserved()
+{
+  // The air codec and the two host sample formats are independent. An
+  // offload-to-UART path change must not erase linear PCM representation.
+  for (unsigned base : {0u, 4u}) {
+    std::vector<uint8_t> wire(4 + base + 59, 0);
+    wire[0] = 1; wire[1] = base ? 0x3e : 0x3d; wire[2] = 4; wire[3] = uint8_t(59 + base);
+    uint8_t *p = wire.data() + 4 + base;
+    p[10] = p[15] = 2; // CVSD
+    p[32] = p[37] = 4; // Linear PCM
+    p[42] = p[44] = 16;
+    p[46] = 2; p[47] = 3;
+    p[48] = 1; p[49] = 2;
+    p[50] = 1; p[51] = 2;
+    p[52] = p[53] = 16;
+    p[54] = 13; p[56] = 0x38; p[57] = 3; p[58] = 2;
+    auto expected = wire;
+    for (unsigned j = 50; j < 54; ++j) expected[4 + base + j] = 0;
+    PianoBtHciShim shim;
+    Fifo tx;
+    std::vector<std::vector<uint8_t>> sent;
+    std::vector<uint8_t> host;
+    for (auto byte : wire) {
+      tx.push({byte});
+      drainAllTx(shim, tx, sent, host);
+    }
+    assert(sent.size() == 1 && sent[0] == expected && host.empty());
+    assert(shim.sco.requests == 1 && shim.sco.inCodec == 4 && shim.sco.outCodec == 4);
+    assert(shim.sco.lastOp == (base ? 0x43e : 0x43d));
+    // Direction-specific: transparent out, PCM in, including an existing HCI input.
+    p[37] = 3; p[50] = 0;
+    PianoBtHciShim::forceHciScoPath(wire.data() + 4, base);
+    assert(p[46] == 2 && p[48] == 1 && !p[47] && !p[49] && !p[52] && !p[53]);
+  }
+}
+
+static void testScoEventDiagnostics()
+{
+  PianoBtHciShim shim;
+  {
+    auto timing = shim.sco;
+    timing.resetLink();
+    uint8_t ev[19] = {0x2c,17,0,0x34,2};
+    ev[12] = 12; ev[16] = 60;
+    uint8_t buf[13] = {0x0e,11,1,5,0x10,0,0,0,240,0,0,4,0};
+    timing.event(buf, sizeof buf);
+    assert(timing.capacity == 4 && timing.spacing(60) == 0);
+    timing.event(ev, sizeof ev);
+    assert(timing.spacing(60) == 7500);
+    ev[18] = 2;
+    timing.event(ev,sizeof ev);
+    using Action = decltype(timing)::VoiceAction;
+    assert(timing.startup(0x234,9999)==Action::send);
+    timing.sent(10000,60);
+    assert(timing.nextUs == 17500);
+    timing.sent(18000,60);
+    assert(timing.nextUs == 25000);
+    timing.sent(50000,60);
+    assert(timing.nextUs == 57500);
+    assert(timing.startup(0x235,60000)==Action::send);
+    assert(timing.startup(0x234,60000)==Action::wait);
+    assert(timing.startup(0x234,99999)==Action::wait);
+    assert(timing.startup(0x234,100000)==Action::expire);
+    auto other = timing;
+    uint8_t inbound[] = {0x35,2,1,0};
+    other.received(inbound,4);
+    assert(other.startup(0x234,100001)==Action::expire);
+    inbound[0] = 0x34;
+    other.received(inbound,4);
+    assert(other.startup(0x234,100002)==Action::send);
+    uint8_t count[] = {0x13,5,1,0x34,2,3,0};
+    timing.event(count,sizeof count);
+    assert(timing.creditsReturned == 3);
+    assert(timing.startup(0x234,100010)==Action::send);
+    uint8_t setup[59] = {};
+    setup[24] = 0x80; setup[25] = 0x3e;
+    timing.request(0x043d,setup,sizeof setup);
+    timing.event(ev,sizeof ev);
+    assert(timing.spacing(60) == 3750 && !timing.nextUs && !timing.creditsReturned);
+    timing.sent(123,60);
+    uint8_t dc[] = {5,4,0,0x34,2,0x13};
+    timing.event(dc,sizeof dc);
+    assert(!timing.nextUs && !timing.spacing(60));
+  }
+  auto &stats = shim.sco;
+  stats.cs = stats.status = stats.air = stats.inCodec = stats.outCodec = stats.reason = stats.rejection = 0;
+  shim.resetController();
+  assert(stats.cs == 0xff && stats.status == 0xff && stats.air == 0xff && stats.inCodec == 0xff &&
+         stats.outCodec == 0xff && stats.reason == 0xff && stats.rejection == 0xff);
+  uint8_t cs[] = {0x0f, 4, 0x12, 1, 0x28, 4};
+  uint8_t complete[19] = {0x2c, 17, 0, 0x34, 2};
+  complete[18] = 3;
+  uint8_t dc[] = {5, 4, 0, 0x35, 2, 0x13};
+  stats.request(0x0428, nullptr, 0);
+  for (size_t n = 0; n < sizeof cs; ++n) stats.event(cs, n);
+  for (size_t n = 0; n < sizeof complete; ++n) stats.event(complete, n);
+  assert(!stats.failed && !stats.completed && stats.cs == 0xff);
+  stats.event(cs, sizeof cs);
+  assert(stats.cs == 0x12 && stats.failed == 1);
+  stats.request(0x0429, nullptr, 0);
+  assert(stats.rejectedAt == 0x0f && stats.rejectedOp == 0x0428 && stats.rejection == 0x12);
+  stats.event(cs, sizeof cs);  // unrelated opcode
+  assert(stats.cs == 0xff && stats.failed == 1);
+  cs[2] = 0; cs[4] = 0x29;
+  stats.event(cs, sizeof cs);
+  complete[2] = 0x1a;
+  stats.event(complete, sizeof complete);
+  assert(stats.cs == 0 && stats.status == 0x1a && stats.failed == 2 && stats.handle == 0xffff);
+  complete[2] = 0;
+  stats.event(complete, sizeof complete);
+  assert(stats.completed == 1 && stats.air == 3 && stats.handle == 0x234);
+  stats.event(dc, sizeof dc);
+  assert(stats.disconnected == 0);
+  dc[3] = 0x34;
+  stats.event(dc, sizeof dc);
+  stats.event(dc, sizeof dc);
+  assert(stats.disconnected == 1 && stats.reason == 0x13);
+  stats.event(complete, sizeof complete);
+  shim.resetController();
+  stats.event(dc, sizeof dc);
+  assert(stats.disconnected == 1 && stats.lastOp == 0 && stats.completed == 2);
+  assert(stats.reason == 0x13 && stats.rejectedAt == 0x2c && stats.rejectedOp == 0x0429 && stats.rejection == 0x1a);
+  assert(stats.status == 0xff && stats.cs == 0xff && stats.air == 0xff);
+
+  uint8_t unsupported[] = {0x0e, 4, 1, 0x3d, 4, 1};
+  uint8_t setup[59] = {};
+  stats.request(0x043d, setup, sizeof setup);
+  for (size_t n = 0; n < sizeof unsupported; ++n) stats.event(unsupported, n);
+  unsupported[3] = 0x3e;  // another opcode
+  stats.event(unsupported, sizeof unsupported);
+  unsupported[3] = 0x3d; unsupported[5] = 0;  // not a rejection or a link
+  stats.event(unsupported, sizeof unsupported);
+  assert(stats.failed == 2 && stats.completed == 2);
+  unsupported[5] = 1;
+  stats.event(unsupported, sizeof unsupported);
+  stats.request(0x0428, nullptr, 0);
+  assert(stats.failed == 3 && stats.rejectedAt == 0x0e && stats.rejectedOp == 0x043d && stats.rejection == 1);
+  assert(stats.status == 0xff && stats.cs == 0xff && stats.completed == 2);
+}
+
 static void testHfpScoVscRoutingAndFraming()
 {
   PianoBtHciShim shim;
   shim.resetController();
+
+  for (unsigned mode = 0; mode < 6; ++mode) {
+    PianoBtHciShim bridge;
+    uint8_t commands[70] = {0x0e,68,1,2,0x10,0};
+    commands[35] = mode == 3 ? 0 : 8;
+    if (mode != 4) bridge.sco.event(commands, sizeof commands);
+    Fifo src;
+    src.push({1,0x28,4,17,1,0,0x40,31,0,0,0x40,31,0,0,10,0,
+              uint8_t(mode == 2 ? 0x63 : 0x60),0,2,0x38,3});
+    std::vector<std::vector<uint8_t>> frames;
+    std::vector<uint8_t> reply;
+    if (mode==5) ++src.bytes[6];
+    drainAllTx(bridge,src,frames,reply);
+    assert(frames.size()==1 && reply.empty());
+    const auto &v=frames.front();
+    if (mode>=2) {
+      assert(v==src.bytes && !bridge.rxFramer.translatedSetup);
+      assert(bridge.sco.voiceSetting == (mode==2 ? 0x63 : 0x60));
+      continue;
+    }
+    assert(v.size()==63 && v[1]==0x3d && v[3]==59 && v[54]==0 && v[55]==0);
+    assert(v[58]==10 && v[60]==0x38 && v[61]==3 && v[62]==2 && bridge.sco.inputRate==16000);
+    std::vector<uint8_t> e = mode ? std::vector<uint8_t>{4,14,4,1,0x3d,4,1} :
+                                    std::vector<uint8_t>{4,15,4,0,1,0x3d,4};
+    std::vector<uint8_t> sent={4,14,4,1,0x3d,0x20,0};
+    sent.insert(sent.end(),e.begin(),e.end());
+    for (auto byte:sent) {
+      auto n=bridge.forwardRealRx(&byte,1,[&](const uint8_t *p,size_t len){
+        reply.insert(reply.end(),p,p+len); return len;
+      });
+      assert(n==1);
+    }
+    sent[7+(mode ? 4 : 5)]=0x28;
+    assert(sent==reply && !bridge.rxFramer.translatedSetup);
+  }
 
   // 1. Unimplemented Apple/Broadcom VSCs captured on device must stay Unknown HCI Command (0x01),
   // never blindly ACKed as 0x00 (PatchRAM 0xfc2e/0xfc4c/0xfc4e, HW filters 0xfce9/0xfd47, etc.).
@@ -368,6 +543,7 @@ static void testHfpScoVscRoutingAndFraming()
   txIn.push(scoTooBig.data(), scoTooBig.size());
   txIn.push(scoValid.data(), scoValid.size());
   drainAllTx(shim, txIn, toCtrl, toHost);
+  assert(shim.sco.dropped == 2u);
   assert(toCtrl.size() == 1u && toCtrl[0] == scoValid);
 
   // RX H4 SCO 0x03 frame passes cleanly byte-by-byte through RxFramer.
@@ -626,6 +802,8 @@ int main()
   testVscAndRxFramerAcrossSessions();
   testLeOwnAddressSanitization();
   testOversizedUnknownDropAndA2dpReassembly();
+  testScoEventDiagnostics();
+  testScoPcmPreserved();
   testHfpScoVscRoutingAndFraming();
   testLeAclPacketBoundarySanitization();
   testLeEventMaskAndLinkReadySynthesis();
