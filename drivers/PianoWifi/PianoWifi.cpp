@@ -5153,6 +5153,8 @@ void portSendProfile(uint32_t generation)
 
 void portSendLink(uint32_t state)
 {
+  // Covers both the initial indication and a LINK_QUERY during association.
+  if (!netNotifySupplicant(state, gSta.rsn)) return;
   piano_wifi_8021x_link l;
   bzero(&l, sizeof l);
   l.version = PIANO_WIFI_8021X_VERSION;
@@ -5571,7 +5573,13 @@ void level8Follow(uint64_t now)
     deferPhase();
   }
   if (up && gSta.authorized && (!request.nativeOwner || result == 1) && !gL8.linkUpTold) {
-    if (gBgScan == kBgScanNone && (gPass.fast || gArgs.bgScanS)) gBgScan = kBgScanArmed;
+    if (gArgs.apple80211 && gBgScan != kBgScanSent) {
+      // firstOpenAt spans multiple joins. Restart the interval on each authorization.
+      gBgScan = gArgs.bgScanS ? kBgScanOver : kBgScanNone;
+      gBgScanNext = gArgs.bgScanS ? now + uint64_t(gArgs.bgScanS) * 1000 : 0;
+    } else if (gBgScan == kBgScanNone && (gPass.fast || gArgs.bgScanS)) {
+      gBgScan = kBgScanArmed;
+    }
     gL8.linkUpTold = true;
     gL8.authorizedAt = now;
     gL8.disconnectGraceUntil = 0;
@@ -5973,7 +5981,8 @@ __attribute__((noinline)) void bgScanTurn(IOService *owner, uint64_t now, uint64
   // (review of ee9980a, #3) with the menu binding on (piano-wifi-apple80211), a scan again every piano-wifi-bgscan s while
   // associated, so that the menu's snapshot follows the networks around; without it only the fast pass's one
   if (gBgScan == kBgScanOver && gArgs.bgScanS && gBgScanNext && now >= gBgScanNext && !stopping) gBgScan = kBgScanArmed;
-  if (gBgScan == kBgScanArmed && !stopping && (idle || (gSta.step == kStaAssociated && now >= openedAt + 10000))) {
+  if (gBgScan == kBgScanArmed && !stopping && pianowifi::a80211::bgScanMayStart(
+          gArgs.apple80211, gArgs.bgScanS, idle, gSta.step == kStaAssociated, now, openedAt)) {
     static WmiScanRequest request;   // a few hundred bytes: not on the ladder's stack
     request = gLink.request;         // level 6's channels (the regulatory list's), its dwell times
     gBgScanIdNow = kBgScanId + (gBgScanCount & 1u);   // the two ids in turn: a late event of the last one ends nothing
@@ -7270,7 +7279,7 @@ int level7(IOService *owner)
   gRejoinScanCause = notOurs && gSta.disconnect ? gSta.disconnect : failedBeforeAssoc ? gRejoinScanCause : 0;
   // PianoWifiScanExpireV1: the access point of an association that ended by itself, or of a join it never answered, is looked
   // for by the next idle scan (soon: the idle scans come quicker for a while) and forgotten when that scan does not hear it
-  if (notOurs && gSta.choice.found && (gSta.disconnect || (failedBeforeAssoc && !gSta.authAnswered))) {
+  if ((!gArgs.apple80211 || gArgs.bgScanS) && notOurs && gSta.choice.found && (gSta.disconnect || (failedBeforeAssoc && !gSta.authAnswered))) {
     for (unsigned i = 0; i < 6; ++i) gBgSuspect[i] = gSta.bssid[i];
     gBgSuspectSet = true;
     const uint64_t at = nowMs();

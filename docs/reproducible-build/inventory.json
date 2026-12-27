@@ -3327,6 +3327,46 @@
       "source": "feat/v075-silk-multiboot",
       "class": "A",
       "status": "committed"
+    },
+    {
+      "path": "drivers/PianoWifi/PianoWifi.cpp",
+      "old_sha256": "e844012ea882fa5ad598f9a51917d63e7db800fbc8fc672346cbaf5b0ed97922",
+      "new_sha256": "20e00c03c2bf6d77f49b05a151639a7807cdba79bdb0538bfe4db3ec431c2d5e",
+      "source": "fix/piano-native-rejoin",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoWifi/WifiApple80211.h",
+      "old_sha256": "610c5ee83db7da42831df4ca5414e78875775dd6983709320c5391a2f7bcf845",
+      "new_sha256": "e72f00345bd7892e65bab2203efd2003c3ead1f458350a8b7531e5860aa41262",
+      "source": "fix/piano-native-rejoin",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoWifi/WifiNet.h",
+      "old_sha256": "237285ca1ef383b00fe378694df6b88432b481fb60df29a594bcebb50ec2bab8",
+      "new_sha256": "ad37007329788cf2381818b3c556e2d688f3fbf2780ec69152311a9334c48872",
+      "source": "fix/piano-native-rejoin",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoWifi/tests/apple80211_host.cpp",
+      "old_sha256": "a30cdf819e18478b16317a141a484520b54a3e05b6b646f9a889ac07a462413e",
+      "new_sha256": "ddbee3086b81c34b6a2228c4bf8fe5e4bc7f42e814d02b6aa9f0cf28674eaadc",
+      "source": "fix/piano-native-rejoin",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoWifi/tests/net_host.cpp",
+      "old_sha256": "654ae99215ecedc24915b320de57efb1c3da6c40332ed66d657541164b842446",
+      "new_sha256": "56d84786846991097f9af1847055262dc301d3f5832427fbb844a260b34e73aa",
+      "source": "fix/piano-native-rejoin",
+      "class": "A",
+      "status": "committed"
     }
   ]
 }

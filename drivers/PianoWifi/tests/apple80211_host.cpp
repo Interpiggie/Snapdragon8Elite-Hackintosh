@@ -1162,6 +1162,14 @@ int main()
     CHECK(scanDoneDelayMs(kScanReq, kScanTypeCached, 0) == kScanDoneMs);
     CHECK(scanDoneDelayMs(kScanReq, 1, 32) == kScanDoneMs && kScanDoneMs < 2000);
     CHECK(scanDoneDelayMs(kScanReqMultiple, kScanTypeCached, 32) == kScanDoneMs);
+    CHECK(!bgScanMayStart(true, 0, false, true, 3083282, 7135));
+    CHECK(!bgScanMayStart(true, 0, true, false, 3083282, 0));
+    CHECK(!bgScanMayStart(true, 600, false, true, 11000, 1000));
+    CHECK(!bgScanMayStart(true, 600, false, true, 600999, 1000));
+    CHECK(bgScanMayStart(true, 600, false, true, 601000, 1000));
+    CHECK(!bgScanMayStart(true, 600, false, false, 601000, 1000));
+    CHECK(bgScanMayStart(true, 600, true, false, 100, 0));
+    CHECK(bgScanMayStart(false, 0, false, true, 11000, 1000));
     CHECK(!bgScanImmediateOnIdle(false, 32));
     CHECK(bgScanImmediateOnIdle(false, 0));
     CHECK(bgScanImmediateOnIdle(true, 1));

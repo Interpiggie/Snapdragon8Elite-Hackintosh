@@ -10,6 +10,13 @@
 
 namespace pianowifi {
 
+// ASSOCIATED asks the supplicant to start its four-way handshake timer.
+// An open BSS has no handshake. Still report the real AUTHORIZED and IDLE transitions.
+inline bool netNotifySupplicant(uint32_t state, bool rsn)
+{
+  return rsn || state != PIANO_WIFI_8021X_STATE_ASSOCIATED;
+}
+
 namespace netdetail {
 inline void put16(uint8_t *at, uint32_t v)
 {

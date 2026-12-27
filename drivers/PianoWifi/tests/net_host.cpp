@@ -47,6 +47,12 @@ static std::vector<uint8_t> keyPdu(uint16_t info, uint16_t data = 0)
 
 int main()
 {
+  CHECK(!netNotifySupplicant(PIANO_WIFI_8021X_STATE_ASSOCIATED, false));
+  CHECK(netNotifySupplicant(PIANO_WIFI_8021X_STATE_ASSOCIATED, true));
+  for (bool rsn : {false, true}) {
+    CHECK(netNotifySupplicant(PIANO_WIFI_8021X_STATE_AUTHORIZED, rsn));
+    CHECK(netNotifySupplicant(PIANO_WIFI_8021X_STATE_IDLE, rsn));
+  }
   CHECK(!piano_wifi_net_link_is_up(PIANO_WIFI_8021X_STATE_IDLE));
   CHECK(!piano_wifi_net_link_is_up(PIANO_WIFI_8021X_STATE_ASSOCIATED));
   CHECK(piano_wifi_net_link_is_up(PIANO_WIFI_8021X_STATE_AUTHORIZED));

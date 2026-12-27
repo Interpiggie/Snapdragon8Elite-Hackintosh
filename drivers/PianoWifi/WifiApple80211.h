@@ -659,6 +659,17 @@ inline unsigned scanDoneDelayMs(int32_t requestType, uint32_t scanType, uint32_t
   return (requestType == kScanReq && scanType == kScanTypeCached && networks > 0) ? kCachedScanDoneMs : kScanDoneMs;
 }
 
+// An idle recovery scan may still be armed when a native rejoin succeeds.
+// Keep the non-Apple fast pass's one-shot scan, but respect the menu policy.
+inline bool bgScanMayStart(bool menu, uint32_t seconds, bool idle, bool associated,
+                           uint64_t now, uint64_t openedAt)
+{
+  if (menu && !seconds) return false;
+  if (idle) return true;
+  const uint64_t delay = menu ? uint64_t(seconds) * 1000 : 10000;
+  return associated && now >= openedAt && now - openedAt >= delay;
+}
+
 inline bool bgScanImmediateOnIdle(bool fastRestartWithLastNet, uint32_t scanCount)
 {
   return fastRestartWithLastNet || scanCount == 0;
