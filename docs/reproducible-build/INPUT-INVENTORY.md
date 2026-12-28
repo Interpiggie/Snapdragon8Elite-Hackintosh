@@ -1058,7 +1058,7 @@ Linux 全链路和设备验证仍须使用相应构建产物的独立清单。
 
 ### 2026-12-26 v0.7.5 Trilingual README Matrix, Troubleshooting §9 & KB Snapshot
 - `README.md`: `a27a064039eb6f3ec2633922bc1c268634cab33126c836f456a4ec6b73da032e` -> `ca27e4176b60c156b7abcec9aa13d23b1e836bc5af1b82b042ebedba9afa88f7` (20504 bytes, Class A, `committed`)
-- `docs/kb/current-state.md`: `36f147ee2ba150c79f1f860c429504e79b1c011b5f8bd8dac5992225d4b12c57` -> `c295ae00a8df98691ef2bbe3c517ede5239d05974a9b48ab0dc160a71ac1eafa` (5363 bytes, Class A, `committed`)
+- `docs/kb/current-state.md`: `c295ae00a8df98691ef2bbe3c517ede5239d05974a9b48ab0dc160a71ac1eafa` -> `85b6c0d4257a9c6bf73842fd3ea6107a9c7d64446127e69fd1b9fc6abaaa6771` (6214 bytes, Class A, `committed`)
 
 ### 2026-12-27 `main`: Document prebuilt zero-compile RecognizeMe-piano v0.7.5 and optional PianoIslandFaceID install
 - `README.md`: `ca27e4176b60c156b7abcec9aa13d23b1e836bc5af1b82b042ebedba9afa88f7` -> `24c8e4cfbc460e9629e78afd8736a8648e3eb73e5c1f7a81647a015bf8b81d81` (21305 bytes, Class A, `committed`)
@@ -1105,3 +1105,7 @@ Linux 全链路和设备验证仍须使用相应构建产物的独立清单。
 ### Guard NativeUfs RootCommands.h against unclocked MMIO (2026-12-28)
 
 - `drivers/NativeUfs/RootCommands.h`: `922d6907d454afb67e89882f72c8cd019506d6381e32ca9060737a72982c8ff4` -> `5a8d5cdc9da75c8854d9f69dfda49d8021cb7414e428aaec0fefa688a6b15f50` (58546 bytes, Class A, `committed`)
+
+### Sync trilingual READMEs and remove stale base reference (2026-12-28)
+
+- `README.md`: `24c8e4cfbc460e9629e78afd8736a8648e3eb73e5c1f7a81647a015bf8b81d81` -> `d9b42d85a5b626ddcc062daf12718fbf7ab8f9da90c49f328a7f64b7e2a925e5` (21404 bytes, Class A, `committed`)

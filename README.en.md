@@ -62,7 +62,7 @@ This project: Metal (AIR) → NIR → IR3 → PM4 → Adreno 830      Zero Vulka
 Traditional:  Metal → Vulkan / Turnip → IR3 → PM4 → Adreno 830  Translation-layer overhead
 ```
 
-The kernel is the k27 port of Apple's open-source XNU (xnu-12377 + patches 0001–0076), maintained in this repository under `k27/` (baseline `5ba8df86`). The driver base comes from `lenzhang/UniXNU-xiaomipad8pro`; this project adds the Native Metal V2 zero-translation GPU path (AIR → NIR → IR3 → PM4), the BO/fence closure, full Bluetooth and three-system switching on top. All kexts are linked into a Kernel Collection together with the kexts shipped with macOS 27.3.
+The kernel is the k27 port of Apple's open-source XNU (xnu-12377 + patches), maintained standalone in this repository under `k27/`, with SM8750 / Adreno 830 upstream reference from `yzddmr6/onepluspad-2pro-macos` (OnePlus Pad 2 Pro). All Xiaomi Pad 8 Pro native drivers, the Native Metal V2 zero-translation GPU path (AIR → NIR → IR3 → PM4), BO/fence closure, full Bluetooth, and multi-OS switching are maintained in this single repository, and all kexts are linked into a Kernel Collection together with the kexts shipped with macOS 27.3.
 
 ## Benchmarks
 
@@ -93,19 +93,19 @@ The historical translation-path peak was 14,387, but the main line stays native 
 | **Wireless** · Bluetooth | ✅ | Keyboards, mice/trackpads, headphones/speakers audio, phone pairing |
 | **Ecosystem** · AirDrop / Handoff | ✅ | Bidirectional AirDrop, Handoff and Apple ecosystem features |
 | **Audio** · Speakers / microphone | ✅ | Stock Dolby speakers, built-in microphone with noise reduction and full-duplex audio |
-| **Power** · Battery & charging | ✅ | Battery/charging status, ~22.5 W fast charging on 67 W stock charger, 80% charge limit |
+| **Power** · Battery & charging | ✅ | HyperOS 4 67W MiPPS / PPS fast charging, battery/charging status, and 80% charge limit |
 | **Imaging** · Camera | ✅ | Front & rear 1080p30 (Spectra TFE 980) + rear autofocus, Photo Booth live preview and video recording |
 | **Biometrics** · Face ID (optional) | ✅ | Standalone GPL-3.0 repo [RecognizeMe-piano](https://github.com/mccding/RecognizeMe-piano) (one-click prebuilt packages & optional Dynamic Island animation, 40 languages) |
 | **Media** · Hardware video decode | ✅ | H.264 / HEVC hardware decoding in Safari, QuickTime, and Chrome |
 | **Media** · Hardware video encode | ✅ | H.264 / HEVC hardware encoding (Iris VPU / VideoToolbox) |
 | **Browser** · GPU acceleration | ✅ | Native WebGL 2 and WebGPU in Safari / Chrome |
 | **Boot** · Multi-OS switching | ✅ | UEFI Silk 60 FPS parallax 4-OS boot menu (macOS / HyperOS / Linux / Fastboot, pogo keyboard and quiet boot) |
-| **Desktop & Build** · Tooling | ✅ | System Dynamic Island and full pure-Linux build and install flow |
+| **Desktop & Build** · Tooling | ✅ | System Dynamic Island, default `PianoStatus.app` menu bar monitor (charging protocol / power / system status), and pure-Linux build and install |
 | **Peripherals** · USB Host / OTG | ✅ | USB-C 10 Gbps (UASP), external NVMe verified at 584 MB/s read / 695 MB/s write |
 | **Apps** · Third-party Metal apps | 🔧 | Maps, Torchlight II, etc. work normally; QQ partial UI rendering under optimization |
 | **Display** · External display (USB-C DP) | 🔧 | In progress |
 | **Input** · Auto-rotation | 🔧 | Sensor data working; auto-rotation in progress |
-| **Power** · Sleep & wake | ⏳ | Pending hardware verification |
+| **Power** · Sleep & wake | ✅ | SM8750 hardware sleep & wake with panel cold wake and `CXSD` / `DDR` deep sleep |
 | **Imaging** · FaceTime | ⏳ | Pending hardware verification |
 
 ✅ Verified on real hardware · 🔧 In debugging · ⏳ To be verified
@@ -132,7 +132,7 @@ fastboot boot boot-piano-macos-ram-<variant>.img
 ### Before Upgrading: Clean Install vs. Existing Persistent Disk
 
 - **Clean install (first boot or newly built persistent Data volume)**: run `fastboot boot boot-piano-macos-ram-<variant>.img` directly — it boots straight to the desktop with no extra step.
-- **Upgrading an existing persistent disk across versions (e.g., `v0.7.4 → v0.7.5` — REQUIRED BEFORE BOOTING)**:
+- **Upgrading an existing persistent disk across versions (e.g., `v0.7.5 → v0.7.6` — REQUIRED BEFORE BOOTING)**:
   1. **Do NOT `fastboot boot` the new image directly onto an older persistent disk**: the new Kernel Collection's TrustCache enforces the new CDHash for `/Library/GPUBundles/NativeAdrenoMetalV2.bundle` and userland binaries. Booting with stale userland files on disk stalls at the Apple progress bar.
   2. **Apply `userland-update.tar` inside your currently working macOS first**: copy the newly built `out/userland/userland-update.tar` to macOS, extract it, and run:
 
@@ -217,7 +217,7 @@ Feedback goes to [GitHub Issues](https://github.com/mccding/Snapdragon8Elite-Hac
 | --- | --- |
 | **Kernel, boot & toolchain** | [apple-oss-distributions/xnu](https://github.com/apple-oss-distributions/xnu) (Apple open-source XNU) · [Droid-VM/macOS-DroidVM](https://github.com/Droid-VM/macOS-DroidVM) (k27 kernel, KC toolchain, and seed lineage) · [Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium) (UEFI firmware framework) · [UniXNU](https://github.com/UniXNU/UniXNU) (organization: UniXNU, NativeMetal, Ath12kWifi, DarwinBoot, ArmDTPlatform, AdrenoMetal, GopFramebuffer, UniXNU-sm8550-common) · [AFK-surf/xnulinux](https://github.com/AFK-surf/xnulinux) (XNU/Linux boot and kernel reference) · [mccding/UniXNU-sheng](https://github.com/mccding/UniXNU-sheng) (UniXNU-sheng branch reference) · [torvalds/linux](https://github.com/torvalds/linux) (`drm/msm` / `dma-buf` / `fastrpc` design reference) |
 | **GPU & native Metal pipeline** | [gdsjzh/SnapMetal](https://github.com/gdsjzh/SnapMetal) (native zero-translation Metal reference) · [mesa/mesa](https://gitlab.freedesktop.org/mesa/mesa) (freedreno / ir3 / adreno_pm4 design reference) · [Snapintosh/air2ir3](https://github.com/Snapintosh/air2ir3) (AIR → IR3 shader compilation reference) · [Snapintosh/SnapAdreno](https://github.com/Snapintosh/SnapAdreno) (Adreno driver reference) · [ry-diffusion/Crimson](https://github.com/ry-diffusion/Crimson) (GPU / shader pipeline reference) |
-| **Device base & wireless / ecosystem drivers** | [lenzhang/UniXNU-xiaomipad8pro](https://github.com/lenzhang/UniXNU-xiaomipad8pro) (device source base) · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common) (Sm8750Platform kits) · [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) (Adreno 830 / SM8750 reference) · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline) (mainline Linux kernel reference) · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver) (WCN7860 Wi-Fi driver reference) · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop) (AirDrop / AWDL protocol reference) · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI) (SunUEFI boot and partition naming origin) |
+| **Device & wireless / ecosystem drivers** | [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) (OnePlus Pad 2 Pro · SM8750 / Adreno 830 core reference) · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common) (Sm8750Platform kits) · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline) (mainline Linux kernel reference) · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver) (WCN7860 Wi-Fi driver reference) · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop) (AirDrop / AWDL protocol reference) · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI) (SunUEFI boot and partition naming origin) |
 | **Tools & community contributions** | [sqlsec/Snapdragon-Hackintosh](https://github.com/sqlsec/Snapdragon-Hackintosh) (Major Contribution) |
 
 And all contributors. Full list: `refs/INDEX.md`.

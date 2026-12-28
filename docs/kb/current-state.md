@@ -39,11 +39,25 @@ references only; everything compiled is first-party.
 
 ## In progress
 
-- **v0.7.5** is ready for release (snapshot `v0.7.5-20261226`),
-  following **v0.7.4** (snapshot `v0.7.4-20261225`), **v0.7.3**
-  (snapshot `v0.7.3-20261225`), **v0.7.2.1** (`e265bf4`, snapshot
+- **v0.7.6** is ready for release (snapshot `v0.7.6-20261228`),
+  following **v0.7.5** (snapshot `v0.7.5-20261226`), **v0.7.4**
+  (snapshot `v0.7.4-20261225`), **v0.7.3** (snapshot
+  `v0.7.3-20261225`), **v0.7.2.1** (`e265bf4`, snapshot
   `v0.7.2.1-20261224`), and **v0.7.2** (`41f2368`, snapshot
-  `v0.7.2-20261224`). Highlights: universal 8 / 12 / 16 / 24 GB RAM
+  `v0.7.2-20261224`). Highlights on the 120 Hz Metal V2 baseline:
+  SM8750 hardware deep sleep and panel cold wake (PR #20: `CXSD`/`DDR`,
+  `DpuCold`, `k27/0083` without direct GICD MMIO, `k27/0091` reset-cause
+  and panic record, `PianoDwc3` wake restore, `NativeUfs` sleep GCC
+  clock gating, unclocked MMIO guards, and `thread_call_cancel`
+  deadlock fix), HyperOS 4 67W MiPPS / PPS fast charging and instant
+  sleep-cancel / wake hardening (PR #16: `k273/0032`, relinked MiPPS
+  partial-scan gating, blank touchpad swipe suppression, stale cancel
+  timestamp clearing, and wake QRTR polling), `PianoStatus.app` menu bar
+  telemetry wired into default pure-Linux parity staging (PR #31:
+  `0.7.5` bundle metadata, DarkWake `_systemAsleep` split, VBUS unplug
+  guard, and idempotent read-only builds), and synced trilingual READMEs
+  crediting `yzddmr6/onepluspad-2pro-macos` (OnePlus Pad 2 Pro).
+- Prior release **v0.7.5** delivered universal 8 / 12 / 16 / 24 GB RAM
   adoption (24 GB measured **22.99 GiB** usable), Spectra TFE 980
   1080p30 dual cameras with GT9764 rear autofocus, refined keyboard and
   trackpad (`PianoKeyboard`), UEFI Silk 60 FPS parallax 4-OS boot menu
@@ -51,9 +65,8 @@ references only; everything compiled is first-party.
   (`MCU_Upgrade.bin`) and quiet boot / `--logo-bmp` support, physical
   buttons enabled by default (`piano-input=1` preserved on split-ADT
   console lines `< 1008 B`), `deploy-esp-multiboot.py` GpuAddon
-  biconditional hardening, `PianoStatus.app` removal, optional
-  standalone GPL-3.0 `RecognizeMe-piano` Face ID docs, and synced
-  trilingual READMEs + `docs/zh-CN/troubleshooting.md` §9.
+  biconditional hardening, and optional standalone GPL-3.0
+  `RecognizeMe-piano` Face ID docs.
 - Prior release **v0.7.4** closed five major items on dual Xiaomi Pad
   8 Pro (24 GB / 1 TB, stock ROM OS4.0.0 / OS4.0.5) tablets: `BOOT-004`
   (`+530 MiB` region0 reclaim + `deploy-esp-multiboot.py` and

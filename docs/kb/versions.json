@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-26",
+  "updated": "2026-12-28",
   "note": "Version history of the project. Each release keeps an immutable snapshot directory under docs/kb/<tag>/ holding current-state.md, state.json, and the issues recorded at that point. The live working state is docs/kb/current-state.md.",
   "versions": [
     {
@@ -66,6 +66,12 @@
       "date": "2026-12-26",
       "summary": "Release: universal 8/12/16/24 GB RAM adoption (24 GB measured 22.99 GiB usable, PR #19), PianoKeyboard trackpad/input polish (PR #15), Spectra TFE 980 1080p30 dual cameras + GT9764 AF, UEFI Silk 60 FPS parallax 4-OS boot menu with MCU_Upgrade.bin & logo=true, physical buttons enabled by default (piano-input=1), deploy-esp-multiboot.py split-ADT compaction & GpuAddon biconditional hardening, PianoStatus.app removal, optional RecognizeMe-piano Face ID guide, and trilingual README + troubleshooting §9 sync.",
       "snapshot": "v0.7.5-20261226"
+    },
+    {
+      "tag": "v0.7.6",
+      "date": "2026-12-28",
+      "summary": "Release: SM8750 hardware deep sleep (PR #20: CXSD/DDR, DpuCold, k27/0083 without direct GICD MMIO, k27/0091 reset/panic record, PianoDwc3 wake restore, NativeUfs sleep clock gating and thread_call_cancel fix), HyperOS 4 67W MiPPS/PPS fast charging & sleep-cancel hardening (PR #16: k273/0032, relink verification, blank swipe guard, wake QRTR poll), PianoStatus.app menu bar telemetry integrated into default Linux parity staging (PR #31), and trilingual README sync crediting OnePlus Pad 2 Pro (yzddmr6/onepluspad-2pro-macos) on the 120 Hz Metal V2 baseline.",
+      "snapshot": "v0.7.6-20261228"
     }
   ]
 }

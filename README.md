@@ -63,7 +63,7 @@ fastboot boot（测试）  ──► RAM 镜像（UEFI FD + k27 内核 + ADT + �
 传统路径： Metal → Vulkan / Turnip → IR3 → PM4 → Adreno 830   转译层开销
 ```
 
-内核是 Apple 开源 XNU 的 k27 移植线（xnu-12377 + 补丁 0001–0076），在本仓库 `k27/` 内维护（基线 `5ba8df86`）。驱动基座来自 `lenzhang/UniXNU-xiaomipad8pro`；本项目在此之上增加了 Native Metal V2 原生零转译 GPU 路径（AIR → NIR → IR3 → PM4）、BO/fence 闭环、完整蓝牙和三系统切换等工作。所有 kext 与 macOS 27.3 自带的 kext 一起链接成 Kernel Collection。
+内核是 Apple 开源 XNU 的 k27 移植线（xnu-12377 + 补丁），在本仓库 `k27/` 内独立维护，SM8750 / Adreno 830 核心机制参考自 `yzddmr6/onepluspad-2pro-macos`（OnePlus Pad 2 Pro）。小米平板 8 Pro 的全部原生驱动与 Native Metal V2 零转译 GPU 管线（AIR → NIR → IR3 → PM4）、BO/fence 闭环、完整蓝牙和多系统切换均在本仓统一维护，所有 kext 与 macOS 27.3 自带的 kext 一起链接成 Kernel Collection。
 
 ## 实测跑分
 
@@ -94,19 +94,19 @@ fastboot boot（测试）  ──► RAM 镜像（UEFI FD + k27 内核 + ADT + �
 | **无线** · 蓝牙 | ✅ | 蓝牙键鼠、蓝牙耳机与音箱音频、手机配对 |
 | **生态** · 隔空投送 / 接力 | ✅ | AirDrop 双向传输、接力等苹果生态功能 |
 | **音频** · 扬声器 / 麦克风 | ✅ | 原厂杜比音效外放，内置麦克风（含降噪）与全双工通话 |
-| **电源** · 电池与充电 | ✅ | 电量与充电状态显示，67W 原装充电器约 22.5W 快充，支持 80% 充电上限 |
+| **电源** · 电池与充电 | ✅ | HyperOS 4 67W MiPPS / PPS 快充支持、电量与充电状态显示、80% 充电上限 |
 | **影像** · 摄像头 | ✅ | 前后双摄 1080p30（Spectra TFE 980）+ 后置自动对焦，支持 Photo Booth 实时预览与录像 |
 | **生物识别** · 面容 ID（可选） | ✅ | 独立 GPL-3.0 仓 [RecognizeMe-piano](https://github.com/mccding/RecognizeMe-piano)（提供一键成品包与可选灵动岛动画，40 语种极速刷脸解锁） |
 | **媒体** · 视频硬件解码 | ✅ | H.264 / HEVC 硬件解码，Safari、QuickTime、Chrome 流畅播放 |
 | **媒体** · 视频硬件编码 | ✅ | H.264 / HEVC 硬件编码（Iris VPU / VideoToolbox） |
 | **浏览器** · GPU 加速 | ✅ | Safari / Chrome 原生支持 WebGL 2 与 WebGPU |
 | **引导** · 多系统切换 | ✅ | UEFI Silk 60 FPS 视差 4 系统引导菜单（macOS / HyperOS / Linux / Fastboot，支持磁吸键盘与静默开机） |
-| **桌面与构建** · 配套工具 | ✅ | 系统灵动岛、支持纯 Linux 全流程构建与安装 |
+| **桌面与构建** · 配套工具 | ✅ | 系统灵动岛、默认集成 `PianoStatus.app` 状态栏监控（快充协议/整机功耗/系统状态）与纯 Linux 全流程构建安装 |
 | **外设** · USB 主机 / OTG | ✅ | USB-C 10 Gbps（UASP），外接 NVMe 实测读 584 MB/s、写 695 MB/s |
 | **应用** · 第三方 Metal 应用 | 🔧 | 地图、火炬之光 II 等可正常运行；QQ 部分界面渲染优化中 |
 | **显示** · 外接显示器（USB-C DP） | 🔧 | 调试中 |
 | **输入** · 自动旋转 | 🔧 | 传感器数据已通，自动旋转调试中 |
-| **电源** · 睡眠与唤醒 | ⏳ | 待真机验证 |
+| **电源** · 睡眠与唤醒 | ✅ | SM8750 硬件睡眠与唤醒，支持面板断电冷唤醒及 `CXSD` / `DDR` 深睡 |
 | **影像** · FaceTime | ⏳ | 待真机验证 |
 
 ✅ 已在实机验证 · 🔧 调试中 · ⏳ 待验证
@@ -133,7 +133,7 @@ fastboot boot boot-piano-macos-ram-<variant>.img
 ### 升级前必看：全新安装 vs 已有持久化系统盘跨版本升级
 
 - **全新安装（首次引导或新构建的持久化 Data 卷）**：直接执行 `fastboot boot boot-piano-macos-ram-<variant>.img` 即可直进桌面，无需额外操作。
-- **已有持久化系统盘跨版本升级（如 `v0.7.4 → v0.7.5`，升级前必做！）**：
+- **已有持久化系统盘跨版本升级（如 `v0.7.5 → v0.7.6`，升级前必做！）**：
   1. **不要直接用新镜像启动旧持久化盘**：新版 KC 的 TrustCache 会校验 `/Library/GPUBundles/NativeAdrenoMetalV2.bundle` 等用户态二进制签名，若磁盘上仍是旧版用户态文件，直接引导会卡在 Apple 进度条。
   2. **先在当前可进入的 macOS 里执行用户态升级包**：把新构建出的 `out/userland/userland-update.tar` 拷贝到平板 macOS 内解压并运行：
 
@@ -236,7 +236,7 @@ AI Agent 在本仓做机械执行时的零 SSH 假设清单：
 | --- | --- |
 | **内核、引导与工具链** | [apple-oss-distributions/xnu](https://github.com/apple-oss-distributions/xnu)（Apple 开源 XNU） · [Droid-VM/macOS-DroidVM](https://github.com/Droid-VM/macOS-DroidVM)（k27 内核、KC 工具链与 seed 血统） · [Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium)（UEFI 固件框架） · [UniXNU](https://github.com/UniXNU/UniXNU)（组织：UniXNU、NativeMetal、Ath12kWifi、DarwinBoot、ArmDTPlatform、AdrenoMetal、GopFramebuffer、UniXNU-sm8550-common） · [AFK-surf/xnulinux](https://github.com/AFK-surf/xnulinux)（XNU/Linux 引导与内核参考） · [mccding/UniXNU-sheng](https://github.com/mccding/UniXNU-sheng)（UniXNU-sheng 分支参考） · [torvalds/linux](https://github.com/torvalds/linux)（`drm/msm` / `dma-buf` / `fastrpc` 设计参考） |
 | **GPU 与原生 Metal 管线** | [gdsjzh/SnapMetal](https://github.com/gdsjzh/SnapMetal)（原生零转译 Metal 参考） · [mesa/mesa](https://gitlab.freedesktop.org/mesa/mesa)（freedreno / ir3 / adreno_pm4 设计参考） · [Snapintosh/air2ir3](https://github.com/Snapintosh/air2ir3)（AIR → IR3 着色器编译参考） · [Snapintosh/SnapAdreno](https://github.com/Snapintosh/SnapAdreno)（Adreno 驱动参考） · [ry-diffusion/Crimson](https://github.com/ry-diffusion/Crimson)（GPU / 着色器管线参考） |
-| **设备基座与无线/生态驱动** | [lenzhang/UniXNU-xiaomipad8pro](https://github.com/lenzhang/UniXNU-xiaomipad8pro)（设备源码基座） · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common)（Sm8750Platform 工具包） · [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos)（Adreno 830 / SM8750 参考） · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline)（主线 Linux 内核参考） · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver)（WCN7860 Wi-Fi 驱动参考） · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop)（AirDrop / AWDL 协议参考） · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI)（SunUEFI 启动与分区命名来源） |
+| **设备与无线/生态驱动** | [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos)（OnePlus Pad 2 Pro · SM8750 / Adreno 830 核心参考） · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common)（Sm8750Platform 工具包） · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline)（主线 Linux 内核参考） · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver)（WCN7860 Wi-Fi 驱动参考） · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop)（AirDrop / AWDL 协议参考） · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI)（SunUEFI 启动与分区命名来源） |
 | **工具与社区贡献** | [sqlsec/Snapdragon-Hackintosh](https://github.com/sqlsec/Snapdragon-Hackintosh)（重要贡献） |
 
 以及所有贡献者。完整列表见 `refs/INDEX.md`。
