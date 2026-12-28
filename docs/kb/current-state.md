@@ -39,7 +39,12 @@ references only; everything compiled is first-party.
 
 ## In progress
 
-- **v0.7.6** is ready for release (snapshot `v0.7.6-20261228`),
+- **v0.7.6.1** is ready for release (snapshot `v0.7.6.1-20261228`),
+  fixing the `SIGPIPE (141)` false failure in
+  `tooling/linux/bootstrap-k27-linux.sh` ArmCpu `ICC_SGI1R_EL1`
+  verification under `set -euo pipefail` (capturing `llvm-objdump`
+  output before `grep -qiE 'icc_sgi1r_el1|s3_0_c12_c11_5'`).
+- Prior release **v0.7.6** (snapshot `v0.7.6-20261228`),
   following **v0.7.5** (snapshot `v0.7.5-20261226`), **v0.7.4**
   (snapshot `v0.7.4-20261225`), **v0.7.3** (snapshot
   `v0.7.3-20261225`), **v0.7.2.1** (`e265bf4`, snapshot

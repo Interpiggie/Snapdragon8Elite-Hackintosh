@@ -132,7 +132,7 @@ fastboot boot boot-piano-macos-ram-<variant>.img
 ### 升級前必看：全新安裝 vs 已有持久化系統盤跨版本升級
 
 - **全新安裝（首次引導或新建置的持久化 Data 卷）**：直接執行 `fastboot boot boot-piano-macos-ram-<variant>.img` 即可直進桌面，無需額外操作。
-- **已有持久化系統盤跨版本升級（如 `v0.7.5 → v0.7.6`，升級前必做！）**：
+- **已有持久化系統盤跨版本升級（如 `v0.7.6 → v0.7.6.1`，升級前必做！）**：
   1. **切勿直接以新映像啟動舊持久化盤**：新版 KC 的 TrustCache 會校驗 `/Library/GPUBundles/NativeAdrenoMetalV2.bundle` 等使用者層二進位簽章，若磁碟上仍是舊版檔案，直接引導會卡在 Apple 進度條。
   2. **先在目前可進入的 macOS 內執行使用者層升級包**：將新建置出的 `out/userland/userland-update.tar` 複製到平板 macOS 內解壓並執行：
 

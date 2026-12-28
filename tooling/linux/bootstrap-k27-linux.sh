@@ -563,7 +563,9 @@ PYEOF
         echo "Error: llvm-objdump not found in $TOOLCHAIN/llvm/bin, $TOOLCHAIN/bin, or PATH (cannot verify ArmCpu SGI IPIs)" >&2
         return 1
       fi
-      "$objdump_bin" -d "$P/$name/lib$name.a" | grep -qi 'icc_sgi1r_el1' \
+      local armcpu_disasm
+      armcpu_disasm=$("$objdump_bin" -d "$P/$name/lib$name.a")
+      grep -qiE 'icc_sgi1r_el1|s3_0_c12_c11_5' <<<"$armcpu_disasm" \
         || { echo "Error: libArmCpu.a missing msr ICC_SGI1R_EL1 instruction in signalCPU" >&2; return 1; }
     fi
   done

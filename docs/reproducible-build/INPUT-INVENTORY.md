@@ -1109,3 +1109,9 @@ Linux 全链路和设备验证仍须使用相应构建产物的独立清单。
 ### Sync trilingual READMEs and remove stale base reference (2026-12-28)
 
 - `README.md`: `24c8e4cfbc460e9629e78afd8736a8648e3eb73e5c1f7a81647a015bf8b81d81` -> `d9b42d85a5b626ddcc062daf12718fbf7ab8f9da90c49f328a7f64b7e2a925e5` (21404 bytes, Class A, `committed`)
+
+### Fix bootstrap-k27-linux.sh SIGPIPE and add v0.7.6.1 KB snapshot (2026-12-28)
+
+- `tooling/linux/bootstrap-k27-linux.sh`: `e4f68890de574feaf721a215dbcd4937a203a394f1b0b5cd83b8f89adcedb1c0` -> `7444c0e186f71bf9712414e178720d1b0c55d28a813b94755c8919a0c0a3d7e0` (28956 bytes, Class A, `committed`)
+- `README.md`: `d9b42d85a5b626ddcc062daf12718fbf7ab8f9da90c49f328a7f64b7e2a925e5` -> `46fdc9d45e7db139a998794097953cf2bf9a157a15787f1a9f330e4f6fd3f209` (21406 bytes, Class A, `committed`)
+- `docs/kb/current-state.md`: `85b6c0d4257a9c6bf73842fd3ea6107a9c7d64446127e69fd1b9fc6abaaa6771` -> `a4ffade2d5040ffd8abcf75907c2a702b335716fad43b0cc83b6ebbbb943f5bd` (6513 bytes, Class A, `committed`)

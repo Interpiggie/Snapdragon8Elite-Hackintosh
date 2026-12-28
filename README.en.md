@@ -132,7 +132,7 @@ fastboot boot boot-piano-macos-ram-<variant>.img
 ### Before Upgrading: Clean Install vs. Existing Persistent Disk
 
 - **Clean install (first boot or newly built persistent Data volume)**: run `fastboot boot boot-piano-macos-ram-<variant>.img` directly — it boots straight to the desktop with no extra step.
-- **Upgrading an existing persistent disk across versions (e.g., `v0.7.5 → v0.7.6` — REQUIRED BEFORE BOOTING)**:
+- **Upgrading an existing persistent disk across versions (e.g., `v0.7.6 → v0.7.6.1` — REQUIRED BEFORE BOOTING)**:
   1. **Do NOT `fastboot boot` the new image directly onto an older persistent disk**: the new Kernel Collection's TrustCache enforces the new CDHash for `/Library/GPUBundles/NativeAdrenoMetalV2.bundle` and userland binaries. Booting with stale userland files on disk stalls at the Apple progress bar.
   2. **Apply `userland-update.tar` inside your currently working macOS first**: copy the newly built `out/userland/userland-update.tar` to macOS, extract it, and run:
 

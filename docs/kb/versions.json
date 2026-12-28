@@ -72,6 +72,12 @@
       "date": "2026-12-28",
       "summary": "Release: SM8750 hardware deep sleep (PR #20: CXSD/DDR, DpuCold, k27/0083 without direct GICD MMIO, k27/0091 reset/panic record, PianoDwc3 wake restore, NativeUfs sleep clock gating and thread_call_cancel fix), HyperOS 4 67W MiPPS/PPS fast charging & sleep-cancel hardening (PR #16: k273/0032, relink verification, blank swipe guard, wake QRTR poll), PianoStatus.app menu bar telemetry integrated into default Linux parity staging (PR #31), and trilingual README sync crediting OnePlus Pad 2 Pro (yzddmr6/onepluspad-2pro-macos) on the 120 Hz Metal V2 baseline.",
       "snapshot": "v0.7.6-20261228"
+    },
+    {
+      "tag": "v0.7.6.1",
+      "date": "2026-12-28",
+      "summary": "Patch release: fix SIGPIPE (141) false failure in tooling/linux/bootstrap-k27-linux.sh ArmCpu SGI verification under set -euo pipefail by capturing llvm-objdump output before grep and matching both icc_sgi1r_el1 and s3_0_c12_c11_5.",
+      "snapshot": "v0.7.6.1-20261228"
     }
   ]
 }

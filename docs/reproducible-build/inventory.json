@@ -2629,8 +2629,8 @@
       "class": "A",
       "status": "committed",
       "source": "first-party Linux bootstrap & CI artifact pipeline",
-      "old_sha256": "4f7fd8ce1a692a206e87fe22703e816ad1dc342f50a30b7f6d7420665a905ee1",
-      "new_sha256": "e4f68890de574feaf721a215dbcd4937a203a394f1b0b5cd83b8f89adcedb1c0"
+      "old_sha256": "e4f68890de574feaf721a215dbcd4937a203a394f1b0b5cd83b8f89adcedb1c0",
+      "new_sha256": "7444c0e186f71bf9712414e178720d1b0c55d28a813b94755c8919a0c0a3d7e0"
     },
     {
       "path": "container/Containerfile",
@@ -2690,8 +2690,8 @@
     },
     {
       "path": "README.md",
-      "old_sha256": "24c8e4cfbc460e9629e78afd8736a8648e3eb73e5c1f7a81647a015bf8b81d81",
-      "new_sha256": "d9b42d85a5b626ddcc062daf12718fbf7ab8f9da90c49f328a7f64b7e2a925e5",
+      "old_sha256": "d9b42d85a5b626ddcc062daf12718fbf7ab8f9da90c49f328a7f64b7e2a925e5",
+      "new_sha256": "46fdc9d45e7db139a998794097953cf2bf9a157a15787f1a9f330e4f6fd3f209",
       "source": "docs/readme-sync-main",
       "class": "A",
       "status": "committed"
@@ -2834,8 +2834,8 @@
     },
     {
       "path": "docs/kb/current-state.md",
-      "old_sha256": "c295ae00a8df98691ef2bbe3c517ede5239d05974a9b48ab0dc160a71ac1eafa",
-      "new_sha256": "85b6c0d4257a9c6bf73842fd3ea6107a9c7d64446127e69fd1b9fc6abaaa6771",
+      "old_sha256": "85b6c0d4257a9c6bf73842fd3ea6107a9c7d64446127e69fd1b9fc6abaaa6771",
+      "new_sha256": "a4ffade2d5040ffd8abcf75907c2a702b335716fad43b0cc83b6ebbbb943f5bd",
       "source": "docs/readme-sync-main",
       "class": "A",
       "status": "committed"
