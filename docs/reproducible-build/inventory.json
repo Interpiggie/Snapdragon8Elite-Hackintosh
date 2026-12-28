@@ -1811,7 +1811,7 @@
     {
       "path": "tooling/k27/build-native-piano-bluetooth.sh",
       "old_sha256": "0230c54a66da6453cb8be5646a98199b3a2e66bb11c22b461c670a749fc50cde",
-      "new_sha256": "da99ee395dadfb7e12f7519cb93bfc28916d8c544fe0aa8f8225de8f6a22a6c4",
+      "new_sha256": "adfb8468b3a47be9c6137559c7358b6013f06931fc8f5ea9a54decb0e9837621",
       "source": "fix/piano-sco-hci",
       "class": "A",
       "status": "committed"
@@ -3603,7 +3603,7 @@
     {
       "path": "drivers/PianoBluetooth/PianoBluetooth.cpp",
       "old_sha256": "ff31c6aac1329b12341cb8b61c14cc2a9b30199c9c2e07f3000e80a69a916f7e",
-      "new_sha256": "cf96e5731734435711d13daea3f76b276a406395ff4f0679ea47e08c202960ba",
+      "new_sha256": "26e1027c9d0fec374842101305a9069ae8cbd8b1586df3e0ebbd0293e5a755d1",
       "source": "fix/piano-sco-hci",
       "class": "A",
       "status": "committed"
@@ -3611,7 +3611,15 @@
     {
       "path": "drivers/PianoBluetooth/PianoBtHciShim.h",
       "old_sha256": "6f6227ee6dcc87b5dab5e17987cad64d041c77fd9a71c6f9ba6a0cea7436d04e",
-      "new_sha256": "696fa52c231c89bd422ffd5933d53024a642f70e7ee14562342d79f6cf264964",
+      "new_sha256": "b51545249042ea1a61f5fc9df0fa3e3e62e817ba5fb94978e67d59687e6e03b5",
+      "source": "fix/piano-sco-hci",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoBluetooth/PianoBtUartIrq.h",
+      "old_sha256": "e9fb52822234676feb5ec6d0c3d875437eba0af08104e7e4e2ef1c75778068ea",
+      "new_sha256": "b8c26d4b7b82c90e316ee1a83827ad216e1cf57bc4111012e6e964618446b6f9",
       "source": "fix/piano-sco-hci",
       "class": "A",
       "status": "committed"
@@ -3627,7 +3635,7 @@
     {
       "path": "drivers/PianoBluetooth/tests/hci_shim.cpp",
       "old_sha256": "631d753a657ff2512e9c1a527b66b5f1cf329ed1523c8c5f63d1cfb91b3c56f6",
-      "new_sha256": "7ff1cce96a0b077985c39a4a0bc4c74a89f2434fc12aa4ffa294baa76ebcd559",
+      "new_sha256": "ea004ac8aeb15ea79863c5ea3a471508ba1927fbf36fe4931162c17b8d960f69",
       "source": "fix/piano-sco-hci",
       "class": "A",
       "status": "committed"
