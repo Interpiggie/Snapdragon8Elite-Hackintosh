@@ -143,11 +143,12 @@ class UfsBuildGateTest(unittest.TestCase):
         self.assertIn("kUfsCpuQosLingerUs = 10000U", qos)
         self.assertIn("namespace ufs_reset", reset)
         self.assertIn("kHostResets = 5", reset)
-        # The driver: the SMMU fault circuit breaker, the cancel-wait teardown, the five async store exports and
+        # The driver: the SMMU fault circuit breaker, non-blocking thread_call_cancel teardown (no self-deadlock), the five async store exports and
         # the boot-arg-gated reset snapshot and auto-hibernate.
         source = DRIVER_SOURCE.read_text()
         self.assertIn("kSmmuS2crFault", source)
-        self.assertIn("thread_call_cancel_wait", source)
+        self.assertIn("thread_call_cancel (", source)
+        self.assertNotIn("thread_call_cancel_wait", source)
         for export in ("native_ufs_store_read_async", "native_ufs_store_write_async",
                        "native_ufs_store_sync_async", "native_ufs_store_register_ready_cb",
                        "native_ufs_store_register_power_cb"):

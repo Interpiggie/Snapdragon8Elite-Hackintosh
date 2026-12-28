@@ -310,5 +310,66 @@ int main ()
     assert (port.wakes.size () == 1 && port.wakes[0] == 5 && port.wakeStatus[0] == kUfsAsyncOk);
   }
 
+  // ---- Timeout reap-before-recover (upstream 30c03c07): completed doorbells reap cleanly without recovery ----
+  {
+    // 1) Single completed doorbell past deadline, plus delayed IRQ must deliver exactly once.
+    engine.reset (32);
+    mmio.regs[0x58 / 4] = 0; mmio.regs[0x20 / 4] = 0;
+    callbacks.clear ();
+    port.deliveries = 0; port.recoveries = 0; port.cancels = 0; port.armedTimeout = 0;
+    queue.enableInterrupts ();
+    int slot0 = 0;
+    port.ocs[0] = 0;
+    port.clock = 100;
+    assert (engine.submit (0, 0, 150, testCallback, &slot0));
+    mmio.regs[0x58 / 4] &= ~1U;
+    assert (engine.checkTimeouts (200) == 1);
+    assert (engine.recoveries == 0 && engine.timeouts == 0 && !engine.isRecovering ());
+    assert (engine.drainCompletions () == 1);
+    assert (callbacks.size () == 1 && callbacks[0].slot == 0 && callbacks[0].status == kUfsAsyncOk && callbacks[0].ocs == 0);
+    mmio.regs[0x20 / 4] |= kUfsIrqUtrcs;
+    assert (engine.handleInterrupt () == 0);
+    assert ((mmio.regs[0x20 / 4] & kUfsIrqUtrcs) == 0 && engine.drainCompletions () == 0);
+  }
+  {
+    // 2) Mixed completed slot and truly expired slot: reap the completed one and still recover for the expired one.
+    engine.reset (32);
+    mmio.regs[0x58 / 4] = 0; mmio.regs[0x20 / 4] = 0;
+    callbacks.clear ();
+    port.deliveries = 0; port.recoveries = 0; port.cancels = 0; port.armedTimeout = 0;
+    queue.enableInterrupts ();
+    int slot0 = 0, slot1 = 1;
+    port.ocs[0] = 0;
+    port.clock = 100;
+    assert (engine.submit (0, 0, 150, testCallback, &slot0));
+    assert (engine.submit (1, 1, 160, testCallback, &slot1));
+    mmio.regs[0x58 / 4] &= ~1U;
+    assert (engine.checkTimeouts (200) == 1);
+    assert (engine.recoveries == 1 && engine.timeouts == 1 && engine.isRecovering ());
+    assert (engine.drainCompletions () == 1);
+    assert (callbacks.size () == 1 && callbacks[0].slot == 0 && callbacks[0].status == kUfsAsyncOk);
+    assert (engine.finishRecovery (false, true) == 0);
+    assert (callbacks.size () == 2 && callbacks[1].slot == 1 && callbacks[1].status == kUfsAsyncTimeout);
+  }
+  {
+    // 3) Completed expired slot alongside a later non-expired slot: no recovery and rearm to remaining deadline.
+    engine.reset (32);
+    mmio.regs[0x58 / 4] = 0; mmio.regs[0x20 / 4] = 0;
+    callbacks.clear ();
+    port.deliveries = 0; port.recoveries = 0; port.cancels = 0; port.armedTimeout = 0;
+    queue.enableInterrupts ();
+    int slot0 = 0, slot1 = 1;
+    port.ocs[0] = 0;
+    port.clock = 100;
+    assert (engine.submit (0, 0, 150, testCallback, &slot0));
+    assert (engine.submit (1, 1, 500, testCallback, &slot1));
+    mmio.regs[0x58 / 4] &= ~1U;
+    assert (engine.checkTimeouts (200) == 1);
+    assert (engine.recoveries == 0 && engine.timeouts == 0 && !engine.isRecovering ());
+    assert (port.armedTimeout == 500);
+    assert (engine.drainCompletions () == 1);
+    assert (callbacks.size () == 1 && callbacks[0].slot == 0 && callbacks[0].status == kUfsAsyncOk);
+  }
+
   return 0;
 }

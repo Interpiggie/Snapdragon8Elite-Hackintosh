@@ -108,6 +108,9 @@ class UsbSleep {
     }
     return false;
   }
+  // A failed hardware restore stays quiesced. A later PM wake can restore it;
+  // there is no timer retry and no permanent stuck state after a transient failure.
+  void restoreFailed() { state_ = SleepState::quiesced; }
   unsigned recorded() const { return count_; }
   uint32_t recordedOffset(unsigned i) const { return i < count_ ? offset_[i] : 0; }
   uint32_t recordedValue(unsigned i) const { return i < count_ ? value_[i] : 0; }

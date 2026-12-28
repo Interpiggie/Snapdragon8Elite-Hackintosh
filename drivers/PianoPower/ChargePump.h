@@ -217,6 +217,9 @@ class Sc8541 {
   uint32_t takeFaults() { const uint32_t f = faults_; faults_ = 0; return f; }
   uint32_t busOcpMa() const { return busocpMa_; }
   uint64_t lastKickMs() const { return lastKickMs_; }
+  uint8_t failReg() const { return failReg_; }
+  uint8_t failExp() const { return failExp_; }
+  uint8_t failGot() const { return failGot_; }
   void fill(piano_cp_in *in) const;
 
  private:
@@ -225,6 +228,7 @@ class Sc8541 {
   int wdSaved_ = -1;
   uint32_t faults_ = 0, busErrors_ = 0, busocpMa_ = 0, stopReason_ = 0;
   uint64_t lastKickMs_ = 0, guardAtMs_ = 0;
+  uint8_t failReg_ = 0, failExp_ = 0, failGot_ = 0;
   uint8_t ctrl2Shadow_ = 0;          // sim (fork B): CTRL2 verified at the start, without CHG_EN / EN_BYPASS
   bool ctrl2ShadowValid_ = false;
   uint8_t stat_[PIANO_CP_STAT_BYTES] = {};   // 0x13..0x1c as read at the last falling CHG_EN

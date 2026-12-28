@@ -13,7 +13,7 @@
 #   fd         Build UEFI FD (tooling/firmware/build-fd.sh)
 #   kexts      Build all native kexts (tooling/ci/build-kexts.sh)
 #   metal      Build & 4K-sign NativeAdrenoMetalV2.bundle (metal-v2/build-bundle-f1-a830-debian.sh)
-#   parity     Full-parity userland: Bluetooth Path 1 + Dynamic Island + camera staged (stage-full-parity-linux.sh)
+#   parity     Full-parity userland: Bluetooth Path 1 + Dynamic Island + camera + PianoStatus staged (stage-full-parity-linux.sh)
 #   image      Stage userland+Metal V2, link KC, inject 3-code ADT, pack 120 Hz RAM image
 #   gates      Run all 6 binary hard gates (tools/check-kc-gates.py)
 #
@@ -379,11 +379,17 @@ step_cdsp_npu() {
 }
 
 step_parity() {
-  say "parity (full-parity userland: Bluetooth Path 1 + Dynamic Island + camera)"
+  say "parity (full-parity userland: Bluetooth Path 1 + Dynamic Island + camera + PianoStatus)"
   local args=()
   local parity_env=("K273_INPUTS=$I" "MACOS_SDK=$MACOS_SDK")
   if [ "$SKIP_NPU" = 0 ] && [ "$PIANO_CDSP_NPU" != 0 ] && [ -f "$D/out/cdsp-npu/piano-npud" ]; then
     parity_env+=("PIANO_CDSP_NPU_DIR=$D/out/cdsp-npu")
+  fi
+  if [ -n "${PIANO_STATUS:-}" ]; then
+    parity_env+=("PIANO_STATUS=$PIANO_STATUS")
+  fi
+  if [ -n "${PIANO_STATUS_DIR:-}" ]; then
+    parity_env+=("PIANO_STATUS_DIR=$PIANO_STATUS_DIR")
   fi
   [ "$DRY_RUN" = 1 ] && args+=(--dry-run)
   run env "${parity_env[@]}" \
@@ -524,6 +530,13 @@ PY
   fi
   if [ "$SKIP_NPU" = 0 ] && [ "$PIANO_CDSP_NPU" != 0 ] && [ -f "$D/out/cdsp-npu/piano-npud" ]; then
     image_env+=("PIANO_CDSP_NPU_DIR=$D/out/cdsp-npu")
+  fi
+  if [ "${PIANO_STATUS:-1}" = 0 ]; then
+    image_env+=("PIANO_STATUS_DIR=")
+  elif [ -n "${PIANO_STATUS_DIR:-}" ]; then
+    image_env+=("PIANO_STATUS_DIR=$PIANO_STATUS_DIR")
+  elif [ -f "$D/out/piano-status/PianoStatus.app/Contents/MacOS/PianoStatus" ]; then
+    image_env+=("PIANO_STATUS_DIR=$D/out/piano-status")
   fi
   # Fall back to the CI-built k273 tree when the default out/k273 tree is absent.
   if [ -z "${K273_TREE:-}" ]; then

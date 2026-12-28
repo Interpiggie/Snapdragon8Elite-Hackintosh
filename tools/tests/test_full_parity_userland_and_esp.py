@@ -2138,5 +2138,184 @@ class CdspNpuOutOfBoxTests(unittest.TestCase):
             self.assertIn(marker, body)
 
 
+def piano_status_root(tmp, *, include_plist=True, signed=True):
+    root = tmp / 'piano-status'
+    app = root / 'PianoStatus.app/Contents'
+    (app / 'MacOS').mkdir(parents=True)
+    (app / 'Resources/en.lproj').mkdir(parents=True)
+    (app / 'Resources/zh-Hans.lproj').mkdir(parents=True)
+    if signed:
+        macho, cdhash = build_signed_macho(0x42)
+    else:
+        macho, cdhash = struct.pack('<8I', 0xFEEDFACF, 0x0100000C, 2, 2, 0, 0, 0, 0), None
+    exe = app / 'MacOS/PianoStatus'
+    exe.write_bytes(macho)
+    exe.chmod(0o755)
+    (app / 'Info.plist').write_bytes(b'<plist version="1.0"><dict/></plist>')
+    (app / 'Resources/AppIcon.icns').write_bytes(b'icns')
+    (app / 'Resources/en.lproj/Localizable.strings').write_bytes(b'"a" = "b";\n')
+    (app / 'Resources/zh-Hans.lproj/Localizable.strings').write_bytes(b'"a" = "b";\n')
+    if include_plist:
+        src_plist = ROOT / 'tooling/native/piano-status/com.unixnu.piano-status.plist'
+        (root / 'com.unixnu.piano-status.plist').write_bytes(src_plist.read_bytes())
+    return root, cdhash
+
+
+class PianoStatusRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='piano-status-test-')
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+
+    def add(self, root):
+        with mock.patch.dict(os.environ, {'PIANO_STATUS_DIR': str(root)}):
+            plan = {'units': []}
+            return stage.add_piano_status_runtime(plan), plan
+
+    def test_inactive_when_env_unset(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('PIANO_STATUS_DIR', None)
+            plan = {'units': []}
+            stage.add_piano_status_runtime(plan)
+        self.assertEqual(plan['units'], [])
+
+    def test_unit_destinations_check_jobs_and_btm_stable(self):
+        import plistlib
+        root, expected_cdhash = piano_status_root(self.base, include_plist=True)
+        _, plan = self.add(root)
+        self.assertEqual(len(plan['units']), 1)
+        unit = plan['units'][0]
+        self.assertEqual(unit['name'], 'piano-status')
+        self.assertTrue(unit['on'] and unit['default_on'] and not unit['planned'])
+        got = {f['dest']: (f['mode'], f['trust'], f['kind']) for f in unit['files']}
+        self.assertEqual(got, {
+            '/Applications/PianoStatus.app/Contents/MacOS/PianoStatus': ('0755', True, 'file'),
+            '/Applications/PianoStatus.app/Contents/Info.plist': ('0644', False, 'file'),
+            '/Applications/PianoStatus.app/Contents/Resources/AppIcon.icns': ('0644', False, 'file'),
+            '/Applications/PianoStatus.app/Contents/Resources/en.lproj/Localizable.strings': ('0644', False, 'file'),
+            '/Applications/PianoStatus.app/Contents/Resources/zh-Hans.lproj/Localizable.strings': ('0644', False, 'file'),
+            '/Library/LaunchAgents/com.unixnu.piano-status.plist': ('0644', False, 'agent'),
+        })
+        built = stage.build_all(plan, self.base / 'build')
+        stage.check_jobs(plan, built)
+        exe_f = next(f for f, _ in built if f['dest'].endswith('/MacOS/PianoStatus'))
+        self.assertTrue(exe_f['trust'])
+        self.assertEqual(exe_f['cdhash'], expected_cdhash.hex())
+        agent_f, agent_data = next((f, d) for f, d in built if f['kind'] == 'agent')
+        self.assertEqual(agent_f['label'], 'com.unixnu.piano-status')
+        dests = set(got)
+        raw_job = plistlib.loads(Path(agent_f['sources'][0]).read_bytes())
+        self.assertNotIn('Disabled', raw_job)
+        self.assertIn(raw_job['ProgramArguments'][0], dests)
+        built_job = plistlib.loads(agent_data)
+        self.assertNotIn('Disabled', built_job)
+        self.assertEqual(built_job['ProgramArguments'][:3], stage.BTM_LAUNCHER)
+        self.assertEqual(built_job['ProgramArguments'][3],
+                         '/Applications/PianoStatus.app/Contents/MacOS/PianoStatus')
+        self.assertTrue(stage.btm_stable(raw_job, dests))
+        self.assertEqual(raw_job['ProgramArguments'][:3], stage.BTM_LAUNCHER)
+
+    def test_plist_fallback_when_absent_in_runtime_dir(self):
+        root, _ = piano_status_root(self.base, include_plist=False)
+        _, plan = self.add(root)
+        agent = next(f for f in plan['units'][0]['files'] if f['kind'] == 'agent')
+        self.assertEqual(
+            Path(agent['sources'][0]),
+            (ROOT / 'tooling/native/piano-status/com.unixnu.piano-status.plist').resolve(strict=True),
+        )
+
+    def test_missing_file_unsigned_and_in_repo_rejected(self):
+        import shutil
+        root_missing, _ = piano_status_root(self.base / 'm')
+        (root_missing / 'PianoStatus.app/Contents/Resources/AppIcon.icns').unlink()
+        with self.assertRaises(SystemExit):
+            self.add(root_missing)
+
+        root_unsigned, _ = piano_status_root(self.base / 'u', signed=False)
+        with self.assertRaises(SystemExit):
+            self.add(root_unsigned)
+
+        root_sym, _ = piano_status_root(self.base / 's')
+        info = root_sym / 'PianoStatus.app/Contents/Info.plist'
+        info.unlink()
+        info.symlink_to('/etc/hosts')
+        with self.assertRaises(SystemExit):
+            self.add(root_sym)
+
+        root_dir_sym, _ = piano_status_root(self.base / 'd')
+        res_dir = root_dir_sym / 'PianoStatus.app/Contents/Resources'
+        moved_res = self.base / 'moved-resources'
+        shutil.move(str(res_dir), str(moved_res))
+        res_dir.symlink_to(moved_res)
+        with self.assertRaises(SystemExit):
+            self.add(root_dir_sym)
+
+        root_broken_plist, _ = piano_status_root(self.base / 'bp', include_plist=False)
+        (root_broken_plist / 'com.unixnu.piano-status.plist').symlink_to(self.base / 'does-not-exist.plist')
+        with self.assertRaises(SystemExit):
+            self.add(root_broken_plist)
+
+        with self.assertRaises(SystemExit):
+            self.add(ROOT / 'tooling/native/piano-status')
+
+    def test_parity_dry_run_and_shell_syntax(self):
+        for script in (STAGE_FULL_PARITY, BUILD_ALL_LINUX):
+            r = subprocess.run(['bash', '-n', str(script)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+        base_env = {k: v for k, v in os.environ.items()
+                    if k not in ('PIANO_STATUS', 'PIANO_STATUS_DIR')}
+
+        res_def = subprocess.run(
+            ['bash', str(STAGE_FULL_PARITY), '--dry-run', '--skip-bt', '--skip-di', '--skip-camera'],
+            capture_output=True, text=True, env=base_env,
+        )
+        self.assertEqual(res_def.returncode, 0, res_def.stdout + res_def.stderr)
+        self.assertIn('build-piano-status.sh', res_def.stdout)
+        self.assertIn(f'PIANO_STATUS_DIR={ROOT}/out/piano-status', res_def.stdout)
+
+        res_explicit = subprocess.run(
+            ['bash', str(STAGE_FULL_PARITY), '--dry-run', '--skip-bt', '--skip-di', '--skip-camera'],
+            capture_output=True, text=True, env=dict(base_env, PIANO_STATUS_DIR='/tmp/x'),
+        )
+        self.assertEqual(res_explicit.returncode, 0, res_explicit.stdout + res_explicit.stderr)
+        self.assertNotIn('build-piano-status.sh', res_explicit.stdout)
+        self.assertIn('PIANO_STATUS_DIR=/tmp/x', res_explicit.stdout)
+
+        res_flag = subprocess.run(
+            ['bash', str(STAGE_FULL_PARITY), '--dry-run', '--skip-bt', '--skip-di', '--skip-camera', '--skip-status'],
+            capture_output=True, text=True, env=dict(base_env, PIANO_STATUS_DIR='/tmp/x'),
+        )
+        self.assertEqual(res_flag.returncode, 0, res_flag.stdout + res_flag.stderr)
+        self.assertNotIn('build-piano-status.sh', res_flag.stdout)
+        self.assertIn('PIANO_STATUS_DIR= ', res_flag.stdout)
+        self.assertNotIn('PIANO_STATUS_DIR=/tmp/x', res_flag.stdout)
+
+        res_env = subprocess.run(
+            ['bash', str(STAGE_FULL_PARITY), '--dry-run', '--skip-bt', '--skip-di', '--skip-camera'],
+            capture_output=True, text=True, env=dict(base_env, PIANO_STATUS='0', PIANO_STATUS_DIR='/tmp/x'),
+        )
+        self.assertEqual(res_env.returncode, 0, res_env.stdout + res_env.stderr)
+        self.assertNotIn('build-piano-status.sh', res_env.stdout)
+        self.assertIn('PIANO_STATUS_DIR= ', res_env.stdout)
+        self.assertNotIn('PIANO_STATUS_DIR=/tmp/x', res_env.stdout)
+
+        img_on = subprocess.run(
+            ['bash', str(BUILD_ALL_LINUX), '--dry-run', 'image'],
+            capture_output=True, text=True, env=dict(base_env, PIANO_STATUS_DIR='/tmp/x'),
+        )
+        self.assertEqual(img_on.returncode, 0, img_on.stdout + img_on.stderr)
+        self.assertIn('PIANO_STATUS_DIR=/tmp/x', img_on.stdout)
+        self.assertIn('PIANO_PROFILE=configs/profiles/piano-120hz-v2.toml', img_on.stdout)
+
+        img_off = subprocess.run(
+            ['bash', str(BUILD_ALL_LINUX), '--dry-run', 'image'],
+            capture_output=True, text=True, env=dict(base_env, PIANO_STATUS='0', PIANO_STATUS_DIR='/tmp/x'),
+        )
+        self.assertEqual(img_off.returncode, 0, img_off.stdout + img_off.stderr)
+        self.assertIn('PIANO_STATUS_DIR= ', img_off.stdout)
+        self.assertNotIn('PIANO_STATUS_DIR=/tmp/x', img_off.stdout)
+
+
 
 

@@ -250,6 +250,7 @@ static IOReturn hostIssue (const UfsSlot &slot, uint32_t direction, uint32_t dat
                            bool dataSynced = false)
 {
   *ocs = 15;
+  if (!hostPowerClocksUp ()) return recordTransport (kIOReturnNotReady, *ocs);
   if (prds > kMaxPrds || (prds && !buffer && !dataSynced) || (dataSynced && (!prds || buffer || direction != 2)) ||
       (dataSynced && !prd))
     return kIOReturnBadArgument;
@@ -375,7 +376,7 @@ static IOReturn hostSubmit (const UfsSlot &slot, uint32_t direction, uint32_t da
 
 static bool hostClearUcd (const UfsSlot &slot)
 {
-  if (gHost.poisoned) return false;
+  if (gHost.poisoned || !hostPowerClocksUp ()) return false;
   // Check before touching the command/response area, not just before ringing.
   if (read32 (gHost.hc, 0x58) & slot.bit) {
     gHost.poisoned = true;

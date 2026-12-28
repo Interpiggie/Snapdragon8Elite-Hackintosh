@@ -174,6 +174,34 @@ static void testSleepPowerClocksGdsc()
   CHECK(!failDown.clocksOff && failDown.rolledBack && (bad.branch[0] & pianohw::kCbcrClkEnable) && (bad.tcsr2 & 1u));
 }
 
+static void testRestoreFailed()
+{
+  // A transient cold-restore failure after a quiesced wake returns to quiesced (not stuck) so a later PM wake can retry.
+  UsbSleep s(false);
+  const SleepOff off = s.off(true, true, true);
+  CHECK(off.halt && off.maskIrq && s.state() == SleepState::quiesced);
+  const SleepOn on1 = s.on(true);
+  CHECK(on1.touch && on1.reconnect && s.state() == SleepState::awake);
+  s.restoreFailed();
+  CHECK(s.state() == SleepState::quiesced && !s.coreUsable() && !s.takeoverMayRun());
+  // A second off while quiesced does nothing.
+  const SleepOff off2 = s.off(true, true, true);
+  CHECK(!off2.halt && !off2.maskIrq && s.sleeps() == 1);
+  // A later PM wake retries cleanly.
+  const SleepOn on2 = s.on(true);
+  CHECK(on2.touch && on2.reconnect && s.state() == SleepState::awake && s.wakes() == 2);
+
+  // Even when on(false) marked the state stuck during a failed restore, restoreFailed() resets to quiesced for retry.
+  UsbSleep s2(false);
+  s2.off(true, false, false);
+  const SleepOn bad = s2.on(false);
+  CHECK(!bad.touch && s2.state() == SleepState::stuck);
+  s2.restoreFailed();
+  CHECK(s2.state() == SleepState::quiesced && !s2.coreUsable());
+  const SleepOn retry = s2.on(true);
+  CHECK(retry.touch && retry.reconnect && s2.coreUsable());
+}
+
 static void testSleepDisconnectEndXfer()
 {
   auto h = std::make_unique<pianousb::test::FakeHal>();
@@ -192,6 +220,7 @@ int main()
   testOffOn();
   testQscratch();
   testSleepPowerClocksGdsc();
+  testRestoreFailed();
   testSleepDisconnectEndXfer();
   std::printf("usb_sleep_host: %s (%d failures)\n", failures ? "FAILED" : "ok", failures);
   return failures ? 1 : 0;

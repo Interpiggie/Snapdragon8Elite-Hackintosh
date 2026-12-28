@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-# Full-parity userland staging on pure Linux, in ONE command: Bluetooth Path 1 + Dynamic Island + camera,
+# Full-parity userland staging on pure Linux, in ONE command: Bluetooth Path 1 + Dynamic Island + camera + PianoStatus,
 # staged into the Data seed together with the GPU bundle — what tooling/linux/build-all-linux.sh's `parity` step runs
 # (and what the manual flow of docs/zh-CN/build-and-install.md does by hand).
 #
-#   tooling/linux/stage-full-parity-linux.sh [--dry-run] [--skip-bt] [--skip-di] [--skip-camera]
+#   tooling/linux/stage-full-parity-linux.sh [--dry-run] [--skip-bt] [--skip-di] [--skip-camera] [--skip-status]
 #                                            [--systemos-mount DIR] [--seed PATH] [--trust PATH] [--out DIR]
 #
 # Steps: extract the original bluetoothd + MenuBarAgent + sysextd from the OS DMG (read-only
 # APFS mount via losetup, or a pre-mounted --systemos-mount DIR) into a scratch directory strictly outside every Git checkout ->
 # build-runtime.py (Bluetooth Path 1) -> build-di-runtime.py (Dynamic Island, reusing the BT runtime's mount helper)
 # -> build-linux-camera.py --with-tools --sysextd (camera apps + the re-pinned sysextd overlay, zero Apple developer certs)
-# -> stage.py with PIANO_BT_RUNTIME / PIANO_DI_RUNTIME / PIANO_CAMERA_LINUX_RUNTIME, --gpu-bundle, --seed, --trust, --out.
-# All three parts are ON by default; the --skip-* flags exist for debugging.
+# -> build-piano-status.sh (PianoStatus.app menu bar telemetry + Aqua LaunchAgent, pure OSS ObjC)
+# -> stage.py with PIANO_BT_RUNTIME / PIANO_DI_RUNTIME / PIANO_CAMERA_LINUX_RUNTIME / PIANO_STATUS_DIR, --gpu-bundle, --seed, --trust, --out.
+# All four parts are ON by default; the --skip-* flags exist for debugging.
 #
 # Environment:
 #   K273_INPUTS        IPSW & root working directory (default: out/inputs/k273)
@@ -21,6 +22,8 @@
 #   PIANO_SEED         the Data seed to stage into (default: $K273_INPUTS/root/scratch-data.img)
 #   PIANO_TRUST        the trust cache to extend (default: $K273_INPUTS/root/kernel.macho.trustcache)
 #   PIANO_OUT          the staging output directory (default: out/userland/full-parity)
+#   PIANO_STATUS       0 skips building/staging PianoStatus (default: 1)
+#   PIANO_STATUS_DIR   pre-built PianoStatus directory (default: built into out/piano-status)
 #   SUDO               sudo command prefix for the APFS mount (default: sudo)
 set -euo pipefail
 
@@ -31,6 +34,7 @@ DRY_RUN=0
 SKIP_BT=0
 SKIP_DI=0
 SKIP_CAMERA=0
+SKIP_STATUS=0
 SYSTEMOS_MOUNT=
 SEED=
 TRUST=
@@ -41,11 +45,12 @@ while [ $# -gt 0 ]; do
     --skip-bt) SKIP_BT=1; shift ;;
     --skip-di) SKIP_DI=1; shift ;;
     --skip-camera) SKIP_CAMERA=1; shift ;;
+    --skip-status) SKIP_STATUS=1; shift ;;
     --systemos-mount) SYSTEMOS_MOUNT=${2:?--systemos-mount needs a directory}; shift 2 ;;
     --seed) SEED=${2:?--seed needs a path}; shift 2 ;;
     --trust) TRUST=${2:?--trust needs a path}; shift 2 ;;
     --out) OUT=${2:?--out needs a directory}; shift 2 ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "stage-full-parity-linux.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -202,6 +207,18 @@ else
   CAMERA_RUNTIME="$TMP/camera"
 fi
 
+STATUS_DIR=
+if [ "$SKIP_STATUS" = 1 ] || [ "${PIANO_STATUS:-1}" = 0 ]; then
+  say "piano-status (skipped: $([ "$SKIP_STATUS" = 1 ] && echo '--skip-status' || echo 'PIANO_STATUS=0'))"
+elif [ -n "${PIANO_STATUS_DIR:-}" ]; then
+  say "piano-status (using PIANO_STATUS_DIR=$PIANO_STATUS_DIR)"
+  STATUS_DIR=$PIANO_STATUS_DIR
+else
+  say "piano-status (PianoStatus.app via build-piano-status.sh)"
+  run env ${MACOS_SDK:+"MACOS_SDK=$MACOS_SDK"} bash tooling/native/piano-status/build-piano-status.sh
+  STATUS_DIR="$D/out/piano-status"
+fi
+
 # Persist the built runtimes beside the staging output (outside Git; stage.py re-validates them by report provenance
 # when a later re-stage names them through PIANO_BT_RUNTIME / PIANO_DI_RUNTIME / PIANO_CAMERA_LINUX_RUNTIME).
 if [ "$DRY_RUN" != 1 ]; then
@@ -216,6 +233,11 @@ stage_env=()
 [ -n "$BT_RUNTIME" ] && stage_env+=("PIANO_BT_RUNTIME=$BT_RUNTIME")
 [ -n "$DI_RUNTIME" ] && stage_env+=("PIANO_DI_RUNTIME=$DI_RUNTIME")
 [ "$SKIP_CAMERA" = 0 ] && stage_env+=("PIANO_CAMERA_LINUX_RUNTIME=$CAMERA_RUNTIME")
+if [ -n "$STATUS_DIR" ]; then
+  stage_env+=("PIANO_STATUS_DIR=$STATUS_DIR")
+else
+  stage_env+=("PIANO_STATUS_DIR=")
+fi
 if [ "${PIANO_CDSP_NPU:-1}" != 0 ]; then
   if [ -n "${PIANO_CDSP_NPU_DIR:-}" ]; then
     stage_env+=("PIANO_CDSP_NPU_DIR=$PIANO_CDSP_NPU_DIR")

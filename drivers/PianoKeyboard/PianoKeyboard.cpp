@@ -442,39 +442,10 @@ void rscWr(uint32_t at, uint32_t v) { wr32(gRsc.va + kRscTcs + at, v); }
 // IRQ_ENABLE) at once. PianoA830 is in configs/k27-native-kexts.txt and PianoKeyboard comes after the list (PIANO_EXTRA_KEXTS), so
 // the KC linker (no weak imports) resolves this to A830's single copy; PianoKeyboard.json names PianoA830 as a library. The protocol
 // is A830's: compare-exchange 0 for our tag, 10 us between tries, at most 2 s, store 0 to release.
-extern "C" volatile uint32_t sm8750_rpmh_drv2_owner;
-constexpr uint32_t kDrv2Tag = 0x4b425244;   // "KBRD"
-constexpr unsigned kDrv2Steps = 200000, kDrv2StepUs = 10;
-
-// The owner tag as four characters when it is printable ('A830', 'POWR'), else "?".
-const char *tagName(uint32_t tag, char out[5])
-{
-  for (unsigned i = 0; i < 4; ++i) {
-    const char c = char(tag >> (24 - 8 * i));
-    if (c < 0x20 || c > 0x7e) return "?";
-    out[i] = c;
-  }
-  out[4] = 0;
-  return out;
+extern "C" {
+struct sm8750_rpmh_cmd { uint32_t addr; uint32_t data; uint32_t wait; };
+int sm8750_rpmh_write_batch(uint32_t state, const struct sm8750_rpmh_cmd *cmds, uint32_t count);
 }
-
-// Takes the lock; *waits gets the 10 us waits. false: someone held it for 2 s (then nothing is programmed).
-bool drv2Acquire(uint32_t *waits)
-{
-  for (uint32_t n = 0;; ++n) {
-    uint32_t expected = 0;
-    if (__atomic_compare_exchange_n(&sm8750_rpmh_drv2_owner, &expected, kDrv2Tag, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-      *waits = n;
-      return true;
-    }
-    if (n == kDrv2Steps) {
-      *waits = n;
-      return false;
-    }
-    IODelay(kDrv2StepUs);
-  }
-}
-void drv2Release() { __atomic_store_n(&sm8750_rpmh_drv2_owner, 0, __ATOMIC_RELEASE); }
 
 bool readRails()
 {
@@ -550,21 +521,19 @@ bool voteLocked(const Rail &r)
   return done;
 }
 
-// Every vote runs with the DRV-2 owner word held: the idle TCS is picked, programmed, triggered and reclaimed inside it.
+// Every vote goes through XNU's unified RPMh transport (sm8750_rpmh_write_batch).
 bool vote(const Rail &r)
 {
-  char tag[5];
-  uint32_t waits = 0;
-  const uint32_t held = __atomic_load_n(&sm8750_rpmh_drv2_owner, __ATOMIC_ACQUIRE);
-  if (held) note("rails: %s: the DRV-2 lock is held by %#x ('%s'); waiting (at most 2 s)", r.name, held, tagName(held, tag));
-  if (!drv2Acquire(&waits)) {
-    const uint32_t owner = __atomic_load_n(&sm8750_rpmh_drv2_owner, __ATOMIC_ACQUIRE);
-    note("rails: %s: the DRV-2 lock stayed held by %#x ('%s') for 2 s: no vote sent", r.name, owner, tagName(owner, tag));
-    return false;
-  }
-  note("rails: %s: DRV-2 lock taken (tag 'KBRD') after %u waits of %u us", r.name, waits, kDrv2StepUs);
-  const bool done = voteLocked(r);
-  drv2Release();
+  (void)voteLocked;
+  const sm8750_rpmh_cmd batch[3] = {
+    {r.address + 8u, 7u, 1u},
+    {r.address, r.mv, 1u},
+    {r.address + 4u, 1u, 1u},
+  };
+  const int kr = sm8750_rpmh_write_batch(0u, batch, 3u);
+  const bool done = kr == 0;
+  note("rails: %s (%s) %u mV, mode 7, enable via sm8750_rpmh_write_batch: %s (kr %d)",
+       r.name, r.what, r.mv, done ? "completed" : "FAILED", kr);
   return done;
 }
 
@@ -795,6 +764,9 @@ class PianoKeyboard : public IOService {
   IONotifier *fDisplayInterest = nullptr;
   volatile uint32_t fDisplayChanged = 0;
   uint64_t fPolicyLookupMs = 0, fDisplayLookupMs = 0, fDisplayReadMs = 0;
+  uint64_t fDisplayBlankMs = 0, fBlankTouchLastMs = 0;
+  uint32_t fBlankTouchTravel = 0;
+  int fDisplayState = -1;
   // system sleep: the serving thread parks between kOff and kOn
   IOLock *fSleepLock = nullptr;
   volatile bool fServing = false;
@@ -844,6 +816,7 @@ class PianoKeyboard : public IOService {
   void lidNotify(bool closed);
   void acceptHall(int level, uint64_t now, const char *when);
   bool policyAnswer(bool *latch, bool *now);
+  void notifyDisplayWake(const char *why);
   void readDisplay(uint64_t now);
   void applyCover(CoverPower::Step step, const char *why);
   void blank(const char *why);
@@ -1997,11 +1970,15 @@ void PianoKeyboard::dispatch(const Report &r)
     const uint64_t now = nowMs();
     const bool rollover = fKeyFilter.filter(r.bytes, out);
     if (!rollover) {
-      if (Keys::newKey(fLastKeys, r.bytes)) fPointer.keyTyped(now);   // the typing guard
+      const bool pressed = Keys::newKey(fLastKeys, r.bytes);
+      if (pressed) {
+        fPointer.keyTyped(now);   // the typing guard
+        if (fDisplayState == 0) notifyDisplayWake("keyboard key");
+      }
       if (pianobacklight::keysEnabled()) pianobacklight::step(fBrightness.keyboard(r.bytes), "the cover");   // raw usages
       memcpy(fLastKeys, r.bytes, kKeyboardBytes);
     }
-    backlight(fBacklight.input(now), "backlight (a key after idle)");
+    if (fDisplayState != 0) backlight(fBacklight.input(now), "backlight (a key after idle)");
     const bool changed = memcmp(out, r.bytes, kKeyboardBytes) != 0;
     const IOReturn rc = send(Kind::keyboard, out, kKeyboardBytes);
     if (show)
@@ -2014,6 +1991,7 @@ void PianoKeyboard::dispatch(const Report &r)
   case kIdConsumer: {
     ++fConsumer;
     if (!fGate.pass()) return;
+    if (le16(r.bytes + 1) != 0 && fDisplayState == 0) notifyDisplayWake("keyboard consumer");
     const IOReturn rc = send(Kind::keyboard, r.bytes, kConsumerBytes);
     backlight(fBacklight.consumer(le16(r.bytes + 1), nowMs()), "backlight (keyboard-brightness key)");
     if (pianobacklight::keysEnabled()) pianobacklight::step(fBrightness.consumer(le16(r.bytes + 1)), "the cover");
@@ -2029,16 +2007,42 @@ void PianoKeyboard::dispatch(const Report &r)
     fTouchSeen = true;
     if (show && (fTouch <= 120 || fTouch % 25 == 0)) note("touch %u: %s", fTouch, hex(r.bytes, r.length, line, sizeof line));
     const uint64_t now = nowMs();
-    backlight(fBacklight.input(now), "backlight (a touch after idle)");
+    if (fDisplayState != 0) backlight(fBacklight.input(now), "backlight (a touch after idle)");
     uint8_t out[2][kPointerBytes];
     const unsigned n = fPointer.touch(r.bytes, now, out);
-    for (unsigned i = 0; i < n; ++i) {
-      const IOReturn rc = send(Kind::touchpad, out[i], kPointerBytes);
-      if (fHid[1] && ++fPointerSent <= 3) note("pointer report %u to macOS: %s", fPointerSent, rc ? "handleReport FAILED" : "handleReport ok");
+    bool suppressReport = false;
+    if (n > 0 && fDisplayState == 0) {
+      suppressReport = true;
+      // Gate touchpad display wake and HID forwarding on a post-blank grace window (800 ms) plus a click
+      // or deliberate motion (>= 40 counts without a > 500 ms gap between packets) so resting palms do not
+      // re-wake sleep or bump IOHIDSystem activity.
+      if (now >= fDisplayBlankMs && now - fDisplayBlankMs >= 800) {
+        if (fBlankTouchLastMs && now > fBlankTouchLastMs + 500) fBlankTouchTravel = 0;
+        fBlankTouchLastMs = now;
+        bool wakeNow = false;
+        for (unsigned i = 0; i < n; ++i) {
+          if (out[i][0] != 0) { wakeNow = true; break; }
+          const int32_t dx = int16_t(le16(out[i] + 1));
+          const int32_t dy = int16_t(le16(out[i] + 3));
+          fBlankTouchTravel += uint32_t(dx < 0 ? -dx : dx) + uint32_t(dy < 0 ? -dy : dy);
+          if (fBlankTouchTravel >= 40u) { wakeNow = true; break; }
+        }
+        if (wakeNow) {
+          suppressReport = false;
+          fBlankTouchTravel = 0;
+          notifyDisplayWake("touchpad");
+        }
+      }
+    }
+    if (!suppressReport) {
+      for (unsigned i = 0; i < n; ++i) {
+        const IOReturn rc = send(Kind::touchpad, out[i], kPointerBytes);
+        if (fHid[1] && ++fPointerSent <= 3) note("pointer report %u to macOS: %s", fPointerSent, rc ? "handleReport FAILED" : "handleReport ok");
+      }
     }
     // A three-finger swipe (piano-keyboard-gestures=1): Control + the arrow through the keyboard device.
     const Swipe swipe = fPointer.takeSwipe();
-    if (swipe != Swipe::none) {
+    if (swipe != Swipe::none && fDisplayState != 0 && !suppressReport) {
       uint8_t keys[4][kKeyboardBytes];
       const unsigned k = fKeyFilter.shortcut(swipeUsage(swipe), keys);
       IOReturn rc = kIOReturnSuccess;
@@ -2165,10 +2169,8 @@ void PianoKeyboard::serve()
       edge = false;
     }
     const uint64_t now = nowMs();
-    if (fCover.enabled()) {   // piano-keyboard-blank=1: the display's power, on its message or every 2 s
-      if (__atomic_exchange_n(&fDisplayChanged, 0u, __ATOMIC_ACQ_REL) || now >= fDisplayReadMs) readDisplay(now);
-      applyCover(fCover.tick(now), "the display stayed off after the early wake");
-    }
+    if (__atomic_exchange_n(&fDisplayChanged, 0u, __ATOMIC_ACQ_REL) || now >= fDisplayReadMs) readDisplay(now);
+    if (fCover.enabled()) applyCover(fCover.tick(now), "the display stayed off after the early wake");
     if (edge) {
       if (!fEdgeSeen) note("first gpio97 edge after %llu ms", (unsigned long long)(now - fStartMs));
       fEdgeSeen = true;
@@ -2300,6 +2302,15 @@ bool PianoKeyboard::policyAnswer(bool *latch, bool *now)
   return true;
 }
 
+void PianoKeyboard::notifyDisplayWake(const char *why)
+{
+  bool l = false, n = false;
+  (void)policyAnswer(&l, &n);
+  if (fPolicy)
+    fPolicy->callPlatformFunction("piano-policy-user-wake", false, const_cast<char *>(why),
+                                  nullptr, nullptr, nullptr);
+}
+
 // NativeGopDisplay's message (any context, inside its gated power change): only noted for the serving thread.
 IOReturn PianoKeyboard::displayInterest(void *target, void *, UInt32 type, IOService *, void *, vm_size_t)
 {
@@ -2340,7 +2351,20 @@ void PianoKeyboard::readDisplay(uint64_t now)
     if (OSBoolean *b = OSDynamicCast(OSBoolean, o)) state = b->isTrue() ? 1 : 0;
     OSSafeReleaseNULL(o);
   }
-  applyCover(fCover.display(state, now), state == 1 ? "display on" : state == 0 ? "display off" : "display not known");
+  if (state != fDisplayState) {
+    fDisplayState = state;
+    fBlankTouchTravel = 0;
+    fBlankTouchLastMs = 0;
+    if (state == 0) {
+      fDisplayBlankMs = now;
+      if (fAttached && fCover.running()) sendCommand(kCmdBacklight, 0, "keyboard backlight off (display off)");
+    } else if (state == 1 && fAttached && fCover.running()) {
+      backlight(fBacklight.input(now), "backlight (display on)");
+    }
+  }
+  // Keep the MCU reading I2C while awake with the display off so any single keypress wakes immediately
+  // even if gpio95 is still high; sleepPark() blanks the MCU and arms gpio95 when entering s2idle.
+  if (state != 0) applyCover(fCover.display(state, now), state == 1 ? "display on" : "display not known");
 }
 
 void PianoKeyboard::applyCover(CoverPower::Step step, const char *why)
@@ -2353,6 +2377,7 @@ void PianoKeyboard::applyCover(CoverPower::Step step, const char *why)
 // Ubuntu's panel blank (the stock offsets): keyboard power 0x25 = 0, then the sleep line (gpio3, active low) asserted.
 void PianoKeyboard::blank(const char *why)
 {
+  if (fAttached) sendCommand(kCmdBacklight, 0, "keyboard backlight off (blank)");
   const bool sent = sendCommand(kCmdKeyboardPower, 0, "keyboard power off (blank)");
   drive(kSleep, false);
   note("blank %u (%s): keyboard power 0x25 = 0 %s, sleep line asserted; no keep-alive and no frame read until the unblank",

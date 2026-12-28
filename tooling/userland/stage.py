@@ -126,6 +126,9 @@ CAMERA_BUNDLE_FILE = re.compile(
     r'(?:Library/SystemExtensions/com\.unixnu\.PianoCamera\.Extension\.systemextension/Contents/)?'
     r'(?:Info\.plist|PkgInfo|MacOS/[A-Za-z0-9._-]+|_CodeSignature/CodeResources'
     r'|Resources/(?:[A-Za-z0-9._-]+\.lproj/)?[A-Za-z0-9._-]+)$')
+STATUS_BUNDLE_FILE = re.compile(
+    r'/Applications/PianoStatus\.app/Contents/'
+    r'(?:Info\.plist|MacOS/PianoStatus|Resources/(?:AppIcon\.icns|(?:en|zh-Hans)\.lproj/Localizable\.strings))$')
 DISPLAY_OVERRIDE_DIR = '/Library/Displays/Contents/Resources/Overrides/DisplayVendorID-610'
 DISPLAY_OVERRIDE_UNIT = 'piano-display-overrides'
 DISPLAY_OVERRIDE_PRODUCTS = (
@@ -302,7 +305,8 @@ def dest_kind(dest):
     if not WORD.fullmatch(dest) or not base or base.startswith('.') or '..' in dest.split('/'):
         return None
     return DIRS.get(parent) or ('file' if GPU_BUNDLE_FILE.fullmatch(dest) or HAL_BUNDLE_FILE.fullmatch(dest) or
-                                CAMERA_BUNDLE_FILE.fullmatch(dest) or dest in BT_DATA or dest in DI_DATA or dest in CAMERA_SYSEXTD_DATA or
+                                CAMERA_BUNDLE_FILE.fullmatch(dest) or STATUS_BUNDLE_FILE.fullmatch(dest) or
+                                dest in BT_DATA or dest in DI_DATA or dest in CAMERA_SYSEXTD_DATA or
                                 dest.startswith(f'{CAMERA_SYSEXTD_ROOT}/sysext-seed/') or
                                 dest in DISPLAY_OVERRIDE_FILES else None)
 
@@ -726,6 +730,71 @@ def add_cdsp_npu_runtime(plan):
     if problems:
         raise SystemExit('CDSP/NPU runtime:\n  ' + '\n  '.join(problems))
     plan['units'].extend((npu_unit, boot_unit, aned_unit))
+    return plan
+
+
+def add_piano_status_runtime(plan):
+    """PianoStatus menu bar telemetry app bundle and Aqua LaunchAgent (PIANO_STATUS_DIR)."""
+    supplied = os.environ.get('PIANO_STATUS_DIR')
+    if not supplied:
+        return plan
+    raw_dir = Path(supplied).expanduser()
+    if raw_dir.is_symlink() or not raw_dir.is_dir():
+        raise SystemExit(f'PIANO_STATUS_DIR: not a directory: {supplied}')
+    root = raw_dir.resolve(strict=True)
+    if root.is_relative_to(D) and not root.is_relative_to(D / 'out'):
+        raise SystemExit('PIANO_STATUS_DIR must be outside the repository or under out/')
+
+    repo_plist_dir = (D / 'tooling/native/piano-status').resolve(strict=True)
+    existing = {f['dest'] for u in plan['units'] for f in u['files']}
+    problems = []
+    unit = {'name': 'piano-status',
+            'about': 'PianoStatus menu bar telemetry and power panel agent',
+            'on': True, 'default_on': True, 'planned': False, 'files': []}
+
+    def stage_entry(base_root, rel_path, dest, mode, trust, staged_name, *, require_macho=False):
+        src = base_root / rel_path
+        if src.is_symlink() or not src.is_file():
+            raise SystemExit(f'PianoStatus runtime file missing or symlink: {src}')
+        if src.resolve(strict=True) != src:
+            raise SystemExit(f'PianoStatus runtime path escapes via symlink: {src}')
+        if dest in existing:
+            raise SystemExit(f'PianoStatus runtime destination already staged: {dest}')
+        if require_macho:
+            if trust_helpers().cdhash_bytes(src.read_bytes(), str(src)) is None:
+                raise SystemExit(f'PianoStatus Mach-O is not signed: {src}')
+        existing.add(dest)
+        unit['files'].append(check_file({'source': str(src), 'dest': dest, 'build': 'copy',
+                                         'mode': mode, 'trust': trust,
+                                         'staged': f'files/{unit["name"]}/{staged_name}'}, unit, problems))
+
+    stage_entry(root, 'PianoStatus.app/Contents/MacOS/PianoStatus',
+                '/Applications/PianoStatus.app/Contents/MacOS/PianoStatus',
+                '0755', True, 'PianoStatus.app/Contents/MacOS/PianoStatus', require_macho=True)
+    stage_entry(root, 'PianoStatus.app/Contents/Info.plist',
+                '/Applications/PianoStatus.app/Contents/Info.plist',
+                '0644', False, 'PianoStatus.app/Contents/Info.plist')
+    stage_entry(root, 'PianoStatus.app/Contents/Resources/AppIcon.icns',
+                '/Applications/PianoStatus.app/Contents/Resources/AppIcon.icns',
+                '0644', False, 'PianoStatus.app/Contents/Resources/AppIcon.icns')
+    stage_entry(root, 'PianoStatus.app/Contents/Resources/en.lproj/Localizable.strings',
+                '/Applications/PianoStatus.app/Contents/Resources/en.lproj/Localizable.strings',
+                '0644', False, 'PianoStatus.app/Contents/Resources/en.lproj/Localizable.strings')
+    stage_entry(root, 'PianoStatus.app/Contents/Resources/zh-Hans.lproj/Localizable.strings',
+                '/Applications/PianoStatus.app/Contents/Resources/zh-Hans.lproj/Localizable.strings',
+                '0644', False, 'PianoStatus.app/Contents/Resources/zh-Hans.lproj/Localizable.strings')
+    plist_cand = root / 'com.unixnu.piano-status.plist'
+    if plist_cand.exists() or plist_cand.is_symlink():
+        plist_root = root
+    else:
+        plist_root = repo_plist_dir
+    stage_entry(plist_root, 'com.unixnu.piano-status.plist',
+                '/Library/LaunchAgents/com.unixnu.piano-status.plist',
+                '0644', False, 'com.unixnu.piano-status.plist')
+
+    if problems:
+        raise SystemExit('PianoStatus runtime:\n  ' + '\n  '.join(problems))
+    plan['units'].append(unit)
     return plan
 
 
@@ -1800,7 +1869,7 @@ def main():
     p.add_argument('--hal-bundle', action='append', default=[], type=Path, metavar='DRIVER',
                    help='a Core Audio HAL plug-in as one more unit (/Library/Audio/Plug-Ins/HAL/<name>.driver), its Mach-Os trusted')
     a = p.parse_args()
-    plan = add_cdsp_npu_runtime(add_dynamic_island_runtime(add_camera_linux_runtime(add_camera_package(add_bluetooth_runtime(add_hal_bundles(add_gpu_bundles(load_manifest(a.manifest, a.on, a.off), a.gpu_bundle), a.hal_bundle))))))
+    plan = add_piano_status_runtime(add_cdsp_npu_runtime(add_dynamic_island_runtime(add_camera_linux_runtime(add_camera_package(add_bluetooth_runtime(add_hal_bundles(add_gpu_bundles(load_manifest(a.manifest, a.on, a.off), a.gpu_bundle), a.hal_bundle)))))))
     if a.plan:
         show_plan(plan)
     elif a.live:

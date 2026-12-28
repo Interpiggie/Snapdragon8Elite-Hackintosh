@@ -51,16 +51,27 @@ inline bool Sc8541::writeChecked(I2cBus &bus, uint8_t reg, uint8_t mask, uint8_t
   uint8_t old = 0, back = 0;
   if (!readReg(bus, reg, &old)) return false;
   // sim (fork B): the bits outside mask come from the register; two agreeing reads first, so a read corrupted on the wire is never
-  // written back into another field (a flipped bit 3 of CTRL2 is EN_BYPASS)
+  // written back into another field (a flipped bit 3 of CTRL2 is EN_BYPASS). Retry once on transient bit-bang I2C noise.
   if (mask != 0xff) {
     uint8_t again = 0;
     if (!readReg(bus, reg, &again)) return false;
-    if (again != old) {fail(PIANO_CP_FAULT_READBACK); return false;}
+    if (again != old) {
+      if (!readReg(bus, reg, &old) || !readReg(bus, reg, &again)) return false;
+      if (again != old) {failReg_ = reg; failExp_ = old; failGot_ = again; fail(PIANO_CP_FAULT_READBACK); return false;}
+    }
   }
   const uint8_t next = uint8_t((old & ~mask) | value);
   if (bus.writeRegisterByte(PIANO_CP_ADDRESS, reg, next) != I2cResult::ok) {busError(); return false;}
   if (!readReg(bus, reg, &back)) return false;
-  if ((back & mask) != value) {fail(PIANO_CP_FAULT_READBACK); return false;}
+  if ((back & mask) != value) {
+    uint8_t back2 = 0;
+    if (!readReg(bus, reg, &back2)) return false;
+    if ((back2 & mask) != value) {
+      failReg_ = reg; failExp_ = value; failGot_ = uint8_t(back2 & mask);
+      fail(PIANO_CP_FAULT_READBACK);
+      return false;
+    }
+  }
   return true;
 }
 
@@ -99,12 +110,34 @@ inline bool Sc8541::readAdc(I2cBus &bus, piano_cp_adc *adc)
   if (!readReg(bus, PIANO_CP_REG_ADC_CTRL1, &ctrl)) return false;
   if (!(ctrl & PIANO_CP_ADC_EN)) return false;                 // not converting: no values (not a fault)
   uint8_t raw[2 * PIANO_CP_ADC_CHANNELS];
-  if (bus.readBlock(PIANO_CP_ADDRESS, PIANO_CP_REG_ADC_BASE, raw, sizeof raw) != I2cResult::ok) {busError(); return false;}
+  bool plausible = false;
+  for (unsigned attempt = 0; attempt < 2; ++attempt) {
+    if (bus.readBlock(PIANO_CP_ADDRESS, PIANO_CP_REG_ADC_BASE, raw, sizeof raw) != I2cResult::ok) continue;
+    plausible = true;
+    for (unsigned c = 0; c < PIANO_CP_ADC_CHANNELS; ++c) {
+      const uint32_t r = uint32_t(raw[2 * c]) << 8 | raw[2 * c + 1];
+      if (r > 0x0fffu) { plausible = false; break; }
+    }
+    if (plausible) break;
+  }
+  if (!plausible) {busError(); return false;}
   busErrors_ = 0;
   int32_t v[PIANO_CP_ADC_CHANNELS];
   for (unsigned c = 0; c < PIANO_CP_ADC_CHANNELS; ++c) {
     const uint32_t r = uint32_t(raw[2 * c]) << 8 | raw[2 * c + 1];
     v[c] = int32_t(uint64_t(r) * kScale[c].num / kScale[c].den);
+  }
+  // Confirm high TDIE (>= 120.0 C) with a direct 2-byte read of 0x37..0x38 so a transient bit-bang
+  // glitch at the tail of the 20-byte ADC burst cannot falsely trip PIANO_CPS_EXIT_TDIE.
+  if (v[PIANO_CP_ADC_TDIE] >= 1200) {
+    uint8_t tdieRaw[2] = {};
+    if (bus.readBlock(PIANO_CP_ADDRESS, uint8_t(PIANO_CP_REG_ADC_BASE + 2 * PIANO_CP_ADC_TDIE), tdieRaw, 2) != I2cResult::ok) {
+      busError();
+      return false;
+    }
+    const uint32_t tr = uint32_t(tdieRaw[0]) << 8 | tdieRaw[1];
+    if (tr > 0x0fffu) {busError(); return false;}
+    v[PIANO_CP_ADC_TDIE] = int32_t(uint64_t(tr) * kScale[PIANO_CP_ADC_TDIE].num / kScale[PIANO_CP_ADC_TDIE].den);
   }
   adc->ibus_ma = v[PIANO_CP_ADC_IBUS]; adc->vbus_mv = v[PIANO_CP_ADC_VBUS];
   adc->vac1_mv = v[PIANO_CP_ADC_VAC1]; adc->vac2_mv = v[PIANO_CP_ADC_VAC2];
@@ -205,15 +238,30 @@ inline void Sc8541::stop(I2cBus &bus, uint32_t reason)
   switching_ = false;
   if (!present_) return;
   // CHG_EN = 0 whatever the register reads (the bits beside it as read; if the read fails, try once more, then the watchdog)
-  // sim (fork B): the bits beside CHG_EN from two agreeing reads, else from the value verified at the start (a read corrupted on
-  // the wire must not reach another CTRL2 field); EN_BYPASS is always cleared by a stop
-  uint8_t ctrl2 = 0, again = 0;
-  const bool a = bus.readRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, &ctrl2) == I2cResult::ok;
-  const bool b = a && bus.readRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, &again) == I2cResult::ok;
-  const bool agree = a && b && ((ctrl2 ^ again) & uint8_t(~PIANO_CP_CHG_EN)) == 0;
-  const uint8_t base = agree ? ctrl2 : ctrl2Shadow_;
-  const bool read = agree || ctrl2ShadowValid_;
-  if (read && bus.writeRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, uint8_t(base & ~(PIANO_CP_CHG_EN | PIANO_CP_EN_BYPASS))) == I2cResult::ok) {
+  // sim (fork B): prefer the clean pre-CHG_EN shadow when valid so a bit-flipped stop-time read never corrupts another CTRL2
+  // field; otherwise require two agreeing reads. EN_BYPASS is always cleared by a stop.
+  uint8_t base = ctrl2Shadow_;
+  bool read = ctrl2ShadowValid_;
+  if (!read) {
+    uint8_t ctrl2 = 0, again = 0;
+    const bool a = bus.readRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, &ctrl2) == I2cResult::ok;
+    const bool b = a && bus.readRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, &again) == I2cResult::ok;
+    if (a && b && ((ctrl2 ^ again) & uint8_t(~PIANO_CP_CHG_EN)) == 0) {
+      base = ctrl2;
+      read = true;
+    }
+  }
+  const uint8_t stopVal = uint8_t(base & ~(PIANO_CP_CHG_EN | PIANO_CP_EN_BYPASS));
+  if (read && bus.writeRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, stopVal) == I2cResult::ok) {
+    // On a watchdog/OCP fault stop, hardware protection may already be compromised: confirm CHG_EN cleared immediately
+    // rather than waiting PIANO_CP_GUARD_MS (500 ms) for guard() in case a wire bit-flip corrupted the stop write.
+    if (reason == 0x57444f47u /* 'WDOG' */ || reason == 0x4f435053u /* 'OCPS' */) {
+      uint8_t verify = 0;
+      if (bus.readRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, &verify) != I2cResult::ok ||
+          (verify & (PIANO_CP_CHG_EN | PIANO_CP_EN_BYPASS)) != 0) {
+        (void)bus.writeRegisterByte(PIANO_CP_ADDRESS, PIANO_CP_REG_CTRL2, stopVal);
+      }
+    }
     busErrors_ = 0;
   } else {
     busError();

@@ -1,0 +1,898 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: UniXNU-piano <noreply@unixnu-piano.invalid>
+Date: Mon, 28 Dec 2026 01:45:00 +0800
+Subject: [PATCH] k27: SM8750 cross-reboot reset cause (SDAM2) and panic record
+
+Ports cross-reboot forensics from yzddmr6/onepluspad-2pro-macos without touching
+k27 0071 (independent retained reset reason at 0x9d1f0000..0x9d200000) or 0090:
+- osfmk/arm64/piano_reset_cause.h + piano_sdam_rmw8_now (bounded 2 ms lock wait
+  on cached SPMI VAs, zero ml_io_map in panic path): stores session-end cause in
+  bits 4..7 of SDAM2 byte selected by piano-reset-cause-sdam (0xa6), exposed as
+  machdep.sm8750_last_reset.
+- osfmk/arm64/piano_panic_record.h + DBGR console snapshot helpers: stores
+  complemented redundant panic string, stack return offsets, retention canary,
+  and pre-panic console excerpt in 0x9d1d0000..0x9d1f0000 (128 KiB slice inside
+  CVP; clamps pstore-console-size to 0x6d0000 when enabled), exposed via
+  machdep.sm8750_last_panic, machdep.piano_panic_area, and root-only
+  machdep.sm8750_last_console.
+
+SPDX-License-Identifier: BSD-2-Clause-Patent
+---
+diff --git a/bsd/dev/arm64/sysctl.c b/bsd/dev/arm64/sysctl.c
+index 1111111..2222222 100644
+--- a/bsd/dev/arm64/sysctl.c
++++ b/bsd/dev/arm64/sysctl.c
+@@ -299,5 +299,73 @@ sysctl_piano_restart_reason SYSCTL_HANDLER_ARGS
+ SYSCTL_PROC(_machdep, OID_AUTO, piano_restart_reason,
+     CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_KERN | CTLFLAG_LOCKED,
+     0, 0, sysctl_piano_restart_reason, "I",
+     "piano: write 2 to arm the PMIC SDAM bootloader restart reason (then reboot), 0 to clear; root only");
++
++extern size_t piano_reset_cause_format(char *buf, size_t len);
++
++static int
++sysctl_sm8750_last_reset SYSCTL_HANDLER_ARGS
++{
++#pragma unused(arg1, arg2, oidp)
++	char buf[192];
++	size_t n = piano_reset_cause_format(buf, sizeof(buf));
++	return SYSCTL_OUT(req, buf, n + 1);
++}
++
++SYSCTL_PROC(_machdep, OID_AUTO, sm8750_last_reset,
++    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
++    0, 0, sysctl_sm8750_last_reset, "A",
++    "piano: how the last macOS session ended (piano-reset-cause-sdam)");
++
++extern size_t piano_panic_record_format(char *buf, size_t len);
++
++static int
++sysctl_sm8750_last_panic SYSCTL_HANDLER_ARGS
++{
++#pragma unused(arg1, arg2, oidp)
++	char buf[384];
++	size_t n = piano_panic_record_format(buf, sizeof(buf));
++	return SYSCTL_OUT(req, buf, n + 1);
++}
++
++SYSCTL_PROC(_machdep, OID_AUTO, sm8750_last_panic,
++    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
++    0, 0, sysctl_sm8750_last_panic, "A",
++    "piano: the previous boot's panic string kept across reset (piano-panic-record)");
++
++extern size_t piano_panic_area_format(char *buf, size_t len);
++
++static int
++sysctl_piano_panic_area SYSCTL_HANDLER_ARGS
++{
++#pragma unused(arg1, arg2, oidp)
++	char buf[320];
++	size_t n = piano_panic_area_format(buf, sizeof(buf));
++	return SYSCTL_OUT(req, buf, n + 1);
++}
++
++SYSCTL_PROC(_machdep, OID_AUTO, piano_panic_area,
++    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
++    0, 0, sysctl_piano_panic_area, "A",
++    "piano: DRAM retention stats for the panic record area (piano-panic-record)");
++
++extern const char *piano_panic_console(uint32_t *len);
++
++static int
++sysctl_sm8750_last_console SYSCTL_HANDLER_ARGS
++{
++#pragma unused(arg1, arg2, oidp)
++	proc_t p = current_proc();
++	if (p == NULL || proc_suser(p) != 0) {
++		return EPERM;
++	}
++	uint32_t len = 0;
++	const char *text = piano_panic_console(&len);
++	return SYSCTL_OUT(req, text, len + 1);
++}
++
++SYSCTL_PROC(_machdep, OID_AUTO, sm8750_last_console,
++    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
++    0, 0, sysctl_sm8750_last_console, "A",
++    "piano: pre-panic console excerpt kept across reset (root only)");
+ #endif /* defined(XNU_VM_GUEST) */
+diff --git a/osfmk/arm64/machine_routines.c b/osfmk/arm64/machine_routines.c
+index 0facdcc..3333333 100644
+--- a/osfmk/arm64/machine_routines.c
++++ b/osfmk/arm64/machine_routines.c
+@@ -980,6 +980,8 @@
+ #include "piano_guard_policy.h"
+ #include "piano_halt_policy.h"
+ #include <console/piano_reset_reason.h>
++#include "piano_reset_cause.h"
++#include "piano_panic_record.h"
+ #define GH_WDT_CONTROL  0x86000005ULL
+ #define GH_WDT_STATUS   0x86000006ULL
+ #define GH_WDT_PING     0x86000007ULL
+@@ -1080,6 +1082,7 @@
+ 	if (now >= piano_reset_after_ns) {
+ 		piano_reset_reason_record(PRR_REQUESTED, "piano-reset-after deadline");
+ 		printf("piano-reset-after: %llu s reached, PSCI SYSTEM_RESET\n", piano_reset_after_ns / NSEC_PER_SEC);
++		piano_reset_cause_set(PIANO_RESET_TIMED);
+ 		delay(200000);
+ 		piano_psci_reset();
+ 		piano_reset_reason_record(PRR_WATCHDOG, "timed PSCI reset returned; pings stopped");
+@@ -1380,6 +1383,297 @@ piano_sdam_rmw8(uint16_t ppid, uint8_t reg, uint8_t mask, uint8_t val)
+ 	ml_set_interrupts_enabled(irq);
+ 	return ok ? 0 : -4;
+ }
++
++/* Bounded lock-wait SDAM RMW for panic/reset paths: uses only already-mapped SPMI VAs (zero ml_io_map). */
++#define PIANO_SPMI_TRY_US 2000u
++
++int piano_sdam_rmw8_now(uint16_t ppid, uint8_t reg, uint8_t mask, uint8_t val);
++int piano_sdam_write8_now(uint16_t ppid, uint8_t reg, uint8_t val);
++
++int
++piano_sdam_rmw8_now(uint16_t ppid, uint8_t reg, uint8_t mask, uint8_t val)
++{
++	if (ppid != SDAM_PPID || reg < 0x40u) {
++		return -1;
++	}
++	if (__atomic_load_n(&s_spmi_map_state, __ATOMIC_ACQUIRE) != 2u ||
++	    s_spmi_obsv_va == NULL || s_spmi_chnl_va == NULL) {
++		return -3;
++	}
++	const uint64_t frq = __builtin_arm_rsr64("CNTFRQ_EL0");
++	const uint64_t budget = ((frq ? frq : 19200000ULL) * PIANO_SPMI_TRY_US) / 1000000ULL;
++	__builtin_arm_isb(ISB_SY);
++	const uint64_t t0 = __builtin_arm_rsr64("CNTVCT_EL0");
++	boolean_t irq = ml_set_interrupts_enabled(FALSE);
++	while (__atomic_exchange_n(&s_sdam_write_lock, 1u, __ATOMIC_ACQUIRE)) {
++		__builtin_arm_isb(ISB_SY);
++		if (__builtin_arm_rsr64("CNTVCT_EL0") - t0 >= budget) {
++			ml_set_interrupts_enabled(irq);
++			return -8;
++		}
++		__builtin_arm_yield();
++	}
++	volatile uint32_t *obsv = s_spmi_obsv_va;
++	volatile uint32_t *chnl = s_spmi_chnl_va;
++	bool ok = true;
++	uint8_t want = (uint8_t)(val & mask);
++	if (mask != 0xffu) {
++		obsv[0] = (1u << 27) | ((uint32_t)reg << 4);
++		__builtin_arm_dsb(0xf);
++		ok = piano_spmi_wait(&obsv[2]);
++		want = (uint8_t)(((uint8_t)obsv[6] & (uint8_t)~mask) | want);
++	}
++	if (ok) {
++		chnl[4] = (uint32_t)want;
++		__builtin_arm_dsb(0xf);
++		chnl[0] = (0u << 27) | ((uint32_t)reg << 4);
++		__builtin_arm_dsb(0xf);
++		ok = piano_spmi_wait(&chnl[2]);
++	}
++	if (ok) {
++		__builtin_arm_dsb(0xf);
++		obsv[0] = (1u << 27) | ((uint32_t)reg << 4);
++		__builtin_arm_dsb(0xf);
++		ok = piano_spmi_wait(&obsv[2]) && (uint8_t)obsv[6] == want;
++	}
++	__atomic_store_n(&s_sdam_write_lock, 0u, __ATOMIC_RELEASE);
++	ml_set_interrupts_enabled(irq);
++	return ok ? 0 : -4;
++}
++
++int
++piano_sdam_write8_now(uint16_t ppid, uint8_t reg, uint8_t val)
++{
++	return piano_sdam_rmw8_now(ppid, reg, 0xffu, val);
++}
++
++/* Cross-reboot session-end cause in PMK8550 SDAM2 bits 4..7 (piano-reset-cause-sdam=<offset>). */
++static uint8_t piano_reset_cause_reg;
++static uint8_t piano_reset_cause_now;
++static uint8_t piano_reset_cause_last;
++static bool piano_reset_cause_orderly;
++
++void
++piano_reset_cause_set(uint8_t cause)
++{
++	if (cause == PIANO_RESET_RESTART || cause == PIANO_RESET_POWER_OFF) {
++		__atomic_store_n(&piano_reset_cause_orderly, true, __ATOMIC_RELAXED);
++	}
++	const uint8_t value = piano_reset_cause_value(cause, __atomic_load_n(&piano_reset_cause_orderly, __ATOMIC_RELAXED));
++	const uint8_t now = __atomic_load_n(&piano_reset_cause_now, __ATOMIC_RELAXED);
++	if (piano_reset_cause_reg == 0 || !piano_reset_cause_replaces(value, now)) {
++		return;
++	}
++	if (piano_sdam_rmw8_now(SDAM_PPID, piano_reset_cause_reg, PIANO_RESET_MASK, value) == 0) {
++		__atomic_store_n(&piano_reset_cause_now, value, __ATOMIC_RELAXED);
++	}
++}
++
++size_t
++piano_reset_cause_format(char *buf, size_t len)
++{
++	const uint8_t last = piano_reset_cause_last & PIANO_RESET_MASK;
++	int n = piano_reset_cause_reg == 0 ? snprintf(buf, len, "off (piano-reset-cause-sdam)") :
++	    snprintf(buf, len, "%s%s (SDAM2 %#x bits 4..7 were 0x%02x, low 0x%x; now 0x%02x)",
++	    piano_reset_cause_text(last), piano_reset_cause_during(last), piano_reset_cause_reg,
++	    last, piano_reset_cause_last & ~PIANO_RESET_MASK,
++	    __atomic_load_n(&piano_reset_cause_now, __ATOMIC_RELAXED));
++	return n < 0 ? 0 : (size_t)n < len ? (size_t)n : len - 1;
++}
++
++static void
++piano_reset_cause_init(void)
++{
++	uint32_t reg = 0;
++	if (!PE_parse_boot_argn("piano-reset-cause-sdam", &reg, sizeof(reg)) || reg == 0 || ml_psci_conduit != ML_PSCI_CONDUIT_SMC) {
++		return;
++	}
++	uint8_t last = 0;
++	int err = reg < 0x40 || reg > 0xbf ? -1 : piano_sdam_read8(SDAM_PPID, (uint8_t)reg, &last);
++	if (err != 0) {
++		printf("piano-reset-cause: SDAM2 %#x does not read (%d): off\n", reg, err);
++		return;
++	}
++	piano_reset_cause_last = last;
++	piano_reset_cause_reg = (uint8_t)reg;
++	if ((last & PIANO_RESET_MASK) != PIANO_RESET_NONE) {
++		err = piano_sdam_rmw8(SDAM_PPID, (uint8_t)reg, PIANO_RESET_MASK, PIANO_RESET_NONE);
++	}
++	if (err != 0) {
++		__atomic_store_n(&piano_reset_cause_now, (uint8_t)(last & PIANO_RESET_MASK), __ATOMIC_RELAXED);
++	}
++	last &= PIANO_RESET_MASK;
++	printf("piano-reset-cause: last session ended with %s%s (SDAM2 %#x bits 4..7 = 0x%02x, low = 0x%x)%s\n",
++	    piano_reset_cause_text(last), piano_reset_cause_during(last), reg, last,
++	    piano_reset_cause_last & ~PIANO_RESET_MASK, err == 0 ? "" : ": clear failed");
++}
++STARTUP(EARLY_BOOT, STARTUP_RANK_LAST, piano_reset_cause_init);
++
++/* Retained panic string, stack offsets, retention canary, and pre-panic console excerpt (piano-panic-record=<pa>). */
++extern int vsnprintf(char *, size_t, const char *, va_list);
++static volatile uint8_t *piano_panic_area;
++static struct piano_panic_record piano_panic_last;
++static uint32_t piano_panic_last_undecided;
++static int piano_panic_last_state;
++static struct piano_panic_retention piano_panic_kept;
++static bool piano_panic_written, piano_panic_console_saved;
++static uint64_t piano_panic_console_mark = UINT64_MAX;
++static char piano_panic_console_text[PIANO_PANIC_CONSOLE_BYTES - 8 + 1];
++static uint32_t piano_panic_console_len, piano_panic_console_odd, piano_panic_console_undecided;
++
++void
++piano_panic_record_write(unsigned long caller, const char *fmt, va_list *args)
++{
++	volatile uint8_t *area = piano_panic_area;
++	if (area == NULL || fmt == NULL || __atomic_exchange_n(&piano_panic_written, true, __ATOMIC_RELAXED)) {
++		return;
++	}
++	piano_panic_console_mark = console_pstore_mark();
++	char text[PIANO_PANIC_TEXT];
++	int n;
++	if (args != NULL) {
++		va_list ap;
++		va_copy(ap, *args);
++		n = vsnprintf(text, sizeof(text), fmt, ap);
++		va_end(ap);
++	} else {
++		n = snprintf(text, sizeof(text), "%s", fmt);
++	}
++	const size_t len = n < 0 ? 0 : (size_t)n < sizeof(text) ? (size_t)n : sizeof(text) - 1;
++	struct piano_panic_record rec;
++	piano_panic_record_fill(&rec, (uint32_t)cpu_number(), caller, vm_kernel_slide, text, len);
++	piano_panic_record_store(area, &rec);
++	__builtin_arm_dsb(0xf);
++	uintptr_t pcs[40];
++	unsigned int calls = 0;
++	for (uintptr_t *fp = __builtin_frame_address(0); calls < sizeof(pcs) / sizeof(pcs[0]) && VM_KERNEL_ADDRESS(fp) &&
++	    ml_validate_nofault((vm_offset_t)fp, 2 * sizeof(*fp)); fp = (uintptr_t *)VM_KERNEL_STRIP_PTR(fp[0])) {
++		pcs[calls++] = VM_KERNEL_STRIP_PTR(fp[1]);
++	}
++	const size_t whole = piano_panic_trace(text, len, pcs, calls, caller, vm_kernel_slide);
++	piano_panic_record_fill(&rec, (uint32_t)cpu_number(), caller, vm_kernel_slide, text, whole);
++	piano_panic_record_store(area, &rec);
++	__builtin_arm_dsb(0xf);
++}
++
++static void
++piano_panic_console_save(void)
++{
++	volatile uint8_t *area = piano_panic_area;
++	if (area == NULL || __atomic_exchange_n(&piano_panic_console_saved, true, __ATOMIC_RELAXED)) {
++		return;
++	}
++	uint8_t *data = (uint8_t *)piano_panic_console_text;
++	const uint32_t head[2] = {PIANO_PANIC_CONSOLE_MAGIC, console_pstore_copy_since((volatile uint8_t *)data,
++	                              PIANO_PANIC_CONSOLE_BYTES - 8, piano_panic_console_mark, PIANO_PANIC_CONSOLE_BEFORE)};
++	for (unsigned c = 0; c < PIANO_PANIC_CONSOLE_COPIES; c++) {
++		volatile uint8_t *copy = area + PIANO_PANIC_CONSOLE_AT + c * PIANO_PANIC_CONSOLE_BYTES;
++		for (size_t i = 0; i < sizeof(head); i++) {
++			copy[i] = piano_panic_encode(c, ((const uint8_t *)head)[i]);
++		}
++		for (uint32_t i = 0; i < head[1]; i++) {
++			copy[8 + i] = piano_panic_encode(c, data[i]);
++		}
++	}
++	__builtin_arm_dsb(0xf);
++}
++
++const char *
++piano_panic_console(uint32_t *len)
++{
++	*len = piano_panic_console_len;
++	return piano_panic_console_text;
++}
++
++size_t
++piano_panic_record_format(char *buf, size_t len)
++{
++	const struct piano_panic_record *r = &piano_panic_last;
++	int n;
++	if (piano_panic_area == NULL) {
++		n = snprintf(buf, len, "off (piano-panic-record)");
++	} else if (piano_panic_last_state == 0) {
++		n = snprintf(buf, len, "none: the previous boot left no panic record");
++	} else {
++		n = snprintf(buf, len, "%s, %u bits undecided: cpu %u caller %#llx (%#llx in the kernel file): %s",
++		    piano_panic_last_state == 1 ? "intact" : "damaged (the CRC does not match after the vote)",
++		    piano_panic_last_undecided, r->cpu, r->caller, r->caller - r->slide, r->text);
++	}
++	return n < 0 ? 0 : (size_t)n < len ? (size_t)n : len - 1;
++}
++
++size_t
++piano_panic_area_format(char *buf, size_t len)
++{
++	const struct piano_panic_retention *k = &piano_panic_kept;
++	int n = piano_panic_area == NULL ? snprintf(buf, len, "off (piano-panic-record)") :
++	    snprintf(buf, len, "canary: %u of %u 1 bits kept, %u of %u 0 bits read 1; record copies: %u of %u bits read 1 in the plain ones, %u of %u in the complemented ones; console: %u bytes, %u bits undecided",
++	    k->ones_kept, k->ones, k->zeros_set, k->zeros, k->plain_ones, k->copy_bits,
++	    k->complement_ones, k->copy_bits, piano_panic_console_len, piano_panic_console_undecided);
++	return n < 0 ? 0 : (size_t)n < len ? (size_t)n : len - 1;
++}
++
++static void
++piano_panic_record_init(void)
++{
++	uint64_t base = 0;
++	if (!PE_parse_boot_argn("piano-panic-record", &base, sizeof(base)) || base == 0 || ml_psci_conduit != ML_PSCI_CONDUIT_SMC) {
++		return;
++	}
++	const vm_offset_t offset = base & PAGE_MASK;
++	const vm_size_t span = round_page(PIANO_PANIC_AREA + offset);
++	const uint64_t map_base = base - offset;
++	if (map_base < PRR_BASE + PRR_BYTES && map_base + span > PRR_BASE) {
++		printf("piano-panic-record: %#llx overlaps reset-reason region %#llx..%#llx: off\n",
++		    base, (unsigned long long)PRR_BASE, (unsigned long long)(PRR_BASE + PRR_BYTES));
++		return;
++	}
++	const vm_offset_t va = ml_io_map(map_base, span);
++	if (va == 0) {
++		printf("piano-panic-record: %#llx does not map: off\n", base);
++		return;
++	}
++	volatile uint8_t *area = (volatile uint8_t *)(va + offset);
++	piano_panic_retention(area, &piano_panic_kept);
++	const bool intact = piano_panic_record_vote(area, &piano_panic_last, &piano_panic_last_undecided);
++	piano_panic_last_state = intact ? 1 : piano_panic_last.magic == PIANO_PANIC_MAGIC ? 2 : 0;
++	uint32_t head[2];
++	(void)piano_panic_vote(area + PIANO_PANIC_CONSOLE_AT, PIANO_PANIC_CONSOLE_BYTES, PIANO_PANIC_CONSOLE_COPIES, sizeof(head), (uint8_t *)head);
++	if (head[0] == PIANO_PANIC_CONSOLE_MAGIC) {
++		const uint32_t n = head[1] < PIANO_PANIC_CONSOLE_BYTES - 8 ? head[1] : PIANO_PANIC_CONSOLE_BYTES - 8;
++		piano_panic_console_undecided = piano_panic_vote(area + PIANO_PANIC_CONSOLE_AT + 8, PIANO_PANIC_CONSOLE_BYTES,
++		    PIANO_PANIC_CONSOLE_COPIES, n, (uint8_t *)piano_panic_console_text);
++		for (uint32_t i = 0; i < n; i++) {
++			const char ch = piano_panic_console_text[i];
++			if (!((ch >= 0x20 && ch <= 0x7e) || ch == '\n' || ch == '\t' || ch == '\r')) {
++				piano_panic_console_text[i] = '?';
++				piano_panic_console_odd++;
++			}
++		}
++		piano_panic_console_len = n;
++	}
++	piano_panic_console_text[piano_panic_console_len] = 0;
++	const struct piano_panic_record zero = {0};
++	piano_panic_record_store(area, &zero);
++	for (uint32_t i = 0; i < PIANO_PANIC_CANARY_BYTES; i++) {
++		area[PIANO_PANIC_CANARY_AT + i] = i < PIANO_PANIC_CANARY_BYTES / 2 ? 0xff : 0x00;
++	}
++	for (unsigned c = 0; c < PIANO_PANIC_CONSOLE_COPIES; c++) {
++		for (uint32_t i = 0; i < PIANO_PANIC_CONSOLE_BYTES; i++) {
++			area[PIANO_PANIC_CONSOLE_AT + c * PIANO_PANIC_CONSOLE_BYTES + i] = piano_panic_encode(c, 0);
++		}
++	}
++	__builtin_arm_dsb(0xf);
++	piano_panic_area = area;
++	char line[400];
++	piano_panic_record_format(line, sizeof(line));
++	printf("piano-panic-record: the previous boot's panic: %s\n", line);
++	piano_panic_area_format(line, sizeof(line));
++	printf("piano-panic-record: what the reset kept: %s\n", line);
++	printf("piano-panic-record: the console before its reset: %u bytes, %u of them not text (machdep.sm8750_last_console)\n",
++	    piano_panic_console_len, piano_panic_console_odd);
++}
++STARTUP(EARLY_BOOT, STARTUP_RANK_LAST, piano_panic_record_init);
+ 
+ uint8_t
+ piano_get_user_restart_reason(void)
+@@ -1470,6 +1764,9 @@ piano_restart_begin(const char *who, int wait)
+ void
+ piano_restart_begin(const char *who, int wait)
+ {
++	if (who != NULL && strcmp(who, "PE_halt_restart") != 0) {
++		piano_reset_cause_set(PIANO_RESET_RESTART);
++	}
+ 	piano_reset_reason_record(PRR_REQUESTED, who);
+ 	const uint32_t old = piano_restart_mark(&piano_restart_word);
+ 	if ((old & PIANO_RESTART_STARTED) == 0) {
+@@ -1540,7 +1837,12 @@ piano_pe_halt_restart(unsigned int type)
+ 	if (fn == 0) {
+ 		return -1;
+ 	}
+ 	const char *name = fn == PIANO_PSCI_SYSTEM_RESET ? "SYSTEM_RESET" : "SYSTEM_OFF";
++	piano_reset_cause_set(panic_active() ? PIANO_RESET_PANIC :
++	    fn == PIANO_PSCI_SYSTEM_RESET ? PIANO_RESET_RESTART : PIANO_RESET_POWER_OFF);
++	if (panic_active()) {
++		piano_panic_console_save();
++	}
+ 	piano_restart_begin("PE_halt_restart", 0);
+ 	printf("piano-psci-halt: PE_halt_restart(%u) at %llu ms: PSCI %s (0x%x) through %s, the restart reason as it is\n", type,
+ 	    piano_guard_uptime_ns() / NSEC_PER_MSEC, name, fn, ml_psci_conduit == ML_PSCI_CONDUIT_SMC ? "smc" : "hvc");
+@@ -1693,6 +1995,7 @@ piano_guard_tick(thread_call_param_t p0 __unused, thread_call_param_t p1 __unused)
+ 			piano_guard_silent = true;
+ 			printf("piano-boot-guard: CPU %d took no interrupt across %u ticks (a nop IPI each): hung; no more pings, PSCI reset "
+ 			    "into %s\n", stuck, PIANO_GUARD_QUIET_TICKS, into);
++			piano_reset_cause_set(PIANO_RESET_GUARD_CPU);
+ 			delay(200000);
+ 			piano_psci_reset();
+ 			piano_reset_reason_record(PRR_WATCHDOG, "guard PSCI reset returned; pings stopped");
+@@ -1711,6 +2014,7 @@ piano_guard_tick(thread_call_param_t p0 __unused, thread_call_param_t p1 __unused)
+ 		printf("piano-boot-guard: not healthy after %u s (no exec of %s yet): PSCI reset into %s\n", piano_guard_secs,
+ 		    piano_guard_exec_name, into);
+ 		piano_guard_log();
++		piano_reset_cause_set(PIANO_RESET_GUARD);
+ 		delay(200000);
+ 		piano_psci_reset();
+ 		piano_reset_reason_record(PRR_WATCHDOG, "guard PSCI reset returned; pings stopped");
+diff --git a/osfmk/arm64/piano_panic_record.h b/osfmk/arm64/piano_panic_record.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/osfmk/arm64/piano_panic_record.h
+@@ -0,0 +0,201 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++/*
++ * Retained panic string, stack return offsets, retention canary, and pre-panic
++ * console window stored in a dedicated 128 KiB CVP slice (0x9d1d0000..0x9d1f0000,
++ * leaving pstore console in 0x9cb00000..0x9d1d0000 and k27 0071 reset-reason in
++ * 0x9d1f0000..0x9d200000 untouched).
++ *
++ * Adapted from yzddmr6/onepluspad-2pro-macos (SPDX-License-Identifier: BSD-2-Clause-Patent):
++ * kernel/patches/xnu-12377.121.6/local/arm64-keep-the-panic-string-and-the-console-before-it-across.patch
++ *
++ * Odd copies are bitwise complemented to resist asymmetric DRAM bit decay across
++ * hardware resets; the next boot decodes each copy and takes a per-bit majority.
++ */
++#ifndef PIANO_PANIC_RECORD_H
++#define PIANO_PANIC_RECORD_H
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#define PIANO_PANIC_MAGIC          0x434e4150u  /* "PANC" */
++#define PIANO_PANIC_COPIES         64u
++#define PIANO_PANIC_TEXT           224u
++struct piano_panic_record {
++	uint32_t magic;
++	uint32_t crc;
++	uint32_t cpu;
++	uint32_t len;
++	uint64_t caller;
++	uint64_t slide;
++	char text[PIANO_PANIC_TEXT];
++};
++_Static_assert(sizeof(struct piano_panic_record) == 256, "one record is 256 bytes");
++
++#define PIANO_PANIC_CANARY_AT      (PIANO_PANIC_COPIES * 256u)
++#define PIANO_PANIC_CANARY_BYTES   2048u
++
++#define PIANO_PANIC_CONSOLE_MAGIC  0x534e4f43u  /* "CONS" */
++#define PIANO_PANIC_CONSOLE_AT     (PIANO_PANIC_CANARY_AT + PIANO_PANIC_CANARY_BYTES)
++#define PIANO_PANIC_CONSOLE_COPIES 16u
++#define PIANO_PANIC_CONSOLE_BYTES  6912u
++#define PIANO_PANIC_CONSOLE_BEFORE 1024u
++struct piano_panic_console {
++	uint32_t magic;
++	uint32_t len;
++	uint8_t data[PIANO_PANIC_CONSOLE_BYTES - 8];
++};
++_Static_assert(sizeof(struct piano_panic_console) == PIANO_PANIC_CONSOLE_BYTES, "one console copy");
++#define PIANO_PANIC_AREA           (PIANO_PANIC_CONSOLE_AT + PIANO_PANIC_CONSOLE_COPIES * PIANO_PANIC_CONSOLE_BYTES)
++#define PIANO_PANIC_SLICE_BYTES    0x20000u
++_Static_assert(PIANO_PANIC_AREA == 129024u, "64*256 + 2048 + 16*6912");
++_Static_assert(PIANO_PANIC_AREA <= PIANO_PANIC_SLICE_BYTES, "fits dedicated 128 KiB CVP slice");
++
++static inline uint8_t
++piano_panic_encode(unsigned c, uint8_t b)
++{
++	return (uint8_t)((c & 1u) ? ~b : b);
++}
++
++static inline uint32_t
++piano_panic_vote(const volatile uint8_t *copies, size_t stride, unsigned ncopies, size_t n, uint8_t *out)
++{
++	uint32_t undecided = 0;
++	for (size_t i = 0; i < n; i++) {
++		unsigned ones[8] = {0};
++		for (unsigned c = 0; c < ncopies; c++) {
++			const uint8_t byte = piano_panic_encode(c, copies[c * stride + i]);
++			for (int b = 0; b < 8; b++) {
++				ones[b] += (byte >> b) & 1u;
++			}
++		}
++		uint8_t byte = 0;
++		for (int b = 0; b < 8; b++) {
++			byte |= (uint8_t)((ones[b] * 2 > ncopies) << b);
++			undecided += ones[b] * 2 == ncopies;
++		}
++		out[i] = byte;
++	}
++	return undecided;
++}
++
++static inline uint32_t
++piano_panic_ones(const volatile uint8_t *p, size_t n)
++{
++	uint32_t ones = 0;
++	for (size_t i = 0; i < n; i++) {
++		ones += (uint32_t)__builtin_popcount(p[i]);
++	}
++	return ones;
++}
++
++struct piano_panic_retention {
++	uint32_t ones_kept, ones;
++	uint32_t zeros_set, zeros;
++	uint32_t plain_ones, complement_ones, copy_bits;
++};
++
++static inline void
++piano_panic_retention(const volatile uint8_t *area, struct piano_panic_retention *r)
++{
++	const volatile uint8_t *canary = area + PIANO_PANIC_CANARY_AT;
++	r->ones = r->zeros = PIANO_PANIC_CANARY_BYTES / 2 * 8;
++	r->ones_kept = piano_panic_ones(canary, PIANO_PANIC_CANARY_BYTES / 2);
++	r->zeros_set = piano_panic_ones(canary + PIANO_PANIC_CANARY_BYTES / 2, PIANO_PANIC_CANARY_BYTES / 2);
++	r->plain_ones = r->complement_ones = 0;
++	for (unsigned c = 0; c < PIANO_PANIC_COPIES; c++) {
++		const uint32_t ones = piano_panic_ones(area + c * 256u, 256u);
++		if (c & 1u) {
++			r->complement_ones += ones;
++		} else {
++			r->plain_ones += ones;
++		}
++	}
++	r->copy_bits = PIANO_PANIC_COPIES / 2 * 256u * 8;
++}
++
++static inline uint32_t
++piano_panic_crc32(const uint8_t *p, size_t n)
++{
++	uint32_t crc = 0xffffffffu;
++	for (size_t i = 0; i < n; i++) {
++		crc ^= p[i];
++		for (int b = 0; b < 8; b++) {
++			crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
++		}
++	}
++	return ~crc;
++}
++
++static inline void
++piano_panic_record_fill(struct piano_panic_record *rec, uint32_t cpu, uint64_t caller, uint64_t slide, const char *text, size_t len)
++{
++	uint8_t *raw = (uint8_t *)rec;
++	for (size_t i = 0; i < sizeof(*rec); i++) {
++		raw[i] = 0;
++	}
++	len = len < PIANO_PANIC_TEXT - 1 ? len : PIANO_PANIC_TEXT - 1;
++	for (size_t i = 0; i < len; i++) {
++		rec->text[i] = text[i];
++	}
++	rec->magic = PIANO_PANIC_MAGIC;
++	rec->cpu = cpu;
++	rec->len = (uint32_t)len;
++	rec->caller = caller;
++	rec->slide = slide;
++	rec->crc = piano_panic_crc32(raw + 8, sizeof(*rec) - 8);
++}
++
++#define PIANO_PANIC_TRACE          8u
++static inline size_t
++piano_panic_trace(char *text, size_t len, const uintptr_t *pcs, unsigned n, uint64_t caller, uint64_t slide)
++{
++	unsigned first = 0;
++	while (first < n && pcs[first] != caller) {
++		first++;
++	}
++	first = first < n ? first + 1 : 0;
++	const size_t arrow = 3, one = 9, count = n - first < PIANO_PANIC_TRACE ? n - first : PIANO_PANIC_TRACE;
++	const size_t cut = PIANO_PANIC_TEXT - 1 - arrow - count * one;
++	if (count == 0) {
++		return len;
++	}
++	len = len < cut ? len : cut;
++	for (size_t i = 0; i < arrow; i++) {
++		text[len++] = " <-"[i];
++	}
++	for (; first < n && len + one < PIANO_PANIC_TEXT; first++) {
++		const uint32_t pc = (uint32_t)(pcs[first] - slide);
++		text[len++] = ' ';
++		for (int shift = 28; shift >= 0; shift -= 4) {
++			text[len++] = "0123456789abcdef"[pc >> shift & 15];
++		}
++	}
++	return len;
++}
++
++static inline void
++piano_panic_record_store(volatile uint8_t *area, const struct piano_panic_record *rec)
++{
++	const uint8_t *raw = (const uint8_t *)rec;
++	for (unsigned c = 0; c < PIANO_PANIC_COPIES; c++) {
++		for (size_t i = 0; i < sizeof(*rec); i++) {
++			area[c * sizeof(*rec) + i] = piano_panic_encode(c, raw[i]);
++		}
++	}
++}
++
++static inline bool
++piano_panic_record_vote(const volatile uint8_t *area, struct piano_panic_record *rec, uint32_t *undecided)
++{
++	uint8_t *raw = (uint8_t *)rec;
++	*undecided = piano_panic_vote(area, sizeof(*rec), PIANO_PANIC_COPIES, sizeof(*rec), raw);
++	const bool intact = rec->magic == PIANO_PANIC_MAGIC && rec->crc == piano_panic_crc32(raw + 8, sizeof(*rec) - 8);
++	rec->text[PIANO_PANIC_TEXT - 1] = 0;
++	if (rec->len >= PIANO_PANIC_TEXT) {
++		rec->len = PIANO_PANIC_TEXT - 1;
++	}
++	return intact;
++}
++
++#endif /* PIANO_PANIC_RECORD_H */
+diff --git a/osfmk/arm64/piano_pm.h b/osfmk/arm64/piano_pm.h
+index 62b75fa..4444444 100644
+--- a/osfmk/arm64/piano_pm.h
++++ b/osfmk/arm64/piano_pm.h
+@@ -10,6 +10,7 @@
+ #include <stdbool.h>
+ #include <stdint.h>
+ #include <stddef.h>
++#include <stdarg.h>
+ 
+ #ifdef MACH_KERNEL_PRIVATE
+ #include <arm/cpu_data_internal.h>
+@@ -122,4 +123,14 @@ int piano_sdam_read8(uint16_t ppid, uint8_t reg, uint8_t *val);
+ int piano_sdam_write8(uint16_t ppid, uint8_t reg, uint8_t val);
+ int piano_sdam_rmw8(uint16_t ppid, uint8_t reg, uint8_t mask, uint8_t val);
++int piano_sdam_rmw8_now(uint16_t ppid, uint8_t reg, uint8_t mask, uint8_t val);
++int piano_sdam_write8_now(uint16_t ppid, uint8_t reg, uint8_t val);
++void piano_reset_cause_set(uint8_t cause);
++size_t piano_reset_cause_format(char *buf, size_t len);
++void piano_panic_record_write(unsigned long caller, const char *fmt, va_list *args);
++size_t piano_panic_record_format(char *buf, size_t len);
++size_t piano_panic_area_format(char *buf, size_t len);
++const char *piano_panic_console(uint32_t *len);
++uint64_t console_pstore_mark(void);
++uint32_t console_pstore_copy_since(volatile uint8_t *dst, uint32_t cap, uint64_t mark, uint32_t before);
+ void piano_s2idle_crumb(uint8_t stage);
+ void piano_stuck_dump(const char *who, uint32_t mask, bool poke);
+diff --git a/osfmk/arm64/piano_reset_cause.h b/osfmk/arm64/piano_reset_cause.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/osfmk/arm64/piano_reset_cause.h
+@@ -0,0 +0,105 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++/*
++ * Cross-reboot session-end cause stored in the high nibble (bits 4..7) of one
++ * PMK8550 SDAM2 byte (piano-reset-cause-sdam=<offset>, paired with SDAM2
++ * sleep forensics wake reason in bits 0..3 of the same byte at 0xa6).
++ *
++ * Adapted from yzddmr6/onepluspad-2pro-macos (SPDX-License-Identifier: BSD-2-Clause-Patent):
++ * kernel/patches/xnu-12377.121.6/local/arm64-record-how-the-last-session-ended-in-a-PMIC-SDAM-byte.patch
++ *
++ * Boot reads the cause into machdep.sm8750_last_reset and clears bits 4..7 to
++ * PIANO_RESET_NONE. Kernel reset paths record their cause before resetting;
++ * NONE at the next boot indicates a reset made outside any kernel path
++ * (watchdog bite, firmware/hypervisor/PMIC reset, or power loss).
++ */
++#ifndef PIANO_RESET_CAUSE_H
++#define PIANO_RESET_CAUSE_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#define PIANO_RESET_MASK        0xf0u
++#define PIANO_RESET_NONE        0x00u
++#define PIANO_RESET_RESTART     0x10u
++#define PIANO_RESET_POWER_OFF   0x20u
++#define PIANO_RESET_TIMED       0x30u
++#define PIANO_RESET_GUARD       0x40u
++#define PIANO_RESET_GUARD_CPU   0x50u
++#define PIANO_RESET_GUARD_HALT  0x60u
++#define PIANO_RESET_PANIC       0x70u
++#define PIANO_RESET_ORDERLY     0x80u
++
++_Static_assert(PIANO_RESET_MASK == 0xf0u, "must match SM8750_RESET_CAUSE_MASK in piano_pm.c");
++
++static inline int
++piano_reset_cause_rank(uint8_t cause)
++{
++	int rank;
++	switch (cause & PIANO_RESET_MASK & ~PIANO_RESET_ORDERLY) {
++	case PIANO_RESET_NONE:
++		rank = 0;
++		break;
++	case PIANO_RESET_RESTART:
++	case PIANO_RESET_POWER_OFF:
++		rank = 1;
++		break;
++	case PIANO_RESET_TIMED:
++	case PIANO_RESET_GUARD:
++	case PIANO_RESET_GUARD_CPU:
++	case PIANO_RESET_GUARD_HALT:
++		rank = 2;
++		break;
++	default:
++		rank = 3;
++		break;
++	}
++	return (cause & PIANO_RESET_ORDERLY) && rank < 2 ? -1 : rank;
++}
++
++static inline bool
++piano_reset_cause_replaces(uint8_t cause, uint8_t now)
++{
++	const int rank = piano_reset_cause_rank(cause);
++	return rank > 0 && cause != now && rank >= piano_reset_cause_rank(now);
++}
++
++static inline uint8_t
++piano_reset_cause_value(uint8_t cause, bool orderly)
++{
++	const bool shutdown = cause == PIANO_RESET_RESTART || cause == PIANO_RESET_POWER_OFF;
++	return (uint8_t)(cause | (orderly && !shutdown ? PIANO_RESET_ORDERLY : 0u));
++}
++
++static inline const char *
++piano_reset_cause_text(uint8_t cause)
++{
++	if (piano_reset_cause_rank(cause) < 0) {
++		return "an unknown value";
++	}
++	switch (cause & PIANO_RESET_MASK & ~PIANO_RESET_ORDERLY) {
++	case PIANO_RESET_NONE:
++		return "no recorded cause: a reset that no kernel path made (a watchdog bite, a firmware, hypervisor or PMIC reset, or a power loss)";
++	case PIANO_RESET_RESTART:
++		return "an orderly restart";
++	case PIANO_RESET_POWER_OFF:
++		return "an orderly power-off";
++	case PIANO_RESET_TIMED:
++		return "the timed reset (piano-reset-after)";
++	case PIANO_RESET_GUARD:
++		return "the boot guard's reset: not healthy in time";
++	case PIANO_RESET_GUARD_CPU:
++		return "the boot guard's reset: a CPU stopped taking interrupts";
++	case PIANO_RESET_GUARD_HALT:
++		return "the boot guard's reset: reboot(2) did not finish";
++	default:
++		return "a kernel panic";
++	}
++}
++
++static inline const char *
++piano_reset_cause_during(uint8_t cause)
++{
++	return piano_reset_cause_rank(cause) > 1 && (cause & PIANO_RESET_ORDERLY) ? " during an orderly restart or power-off" : "";
++}
++
++#endif /* PIANO_RESET_CAUSE_H */
+diff --git a/osfmk/console/serial_console.c b/osfmk/console/serial_console.c
+index 07fd9f0..5555555 100644
+--- a/osfmk/console/serial_console.c
++++ b/osfmk/console/serial_console.c
+@@ -735,6 +735,46 @@ piano_reset_reason_prev(void)
+ }
+ #endif
+ 
++uint64_t console_pstore_mark(void);
++uint32_t console_pstore_copy_since(volatile uint8_t *dst, uint32_t cap, uint64_t mark, uint32_t before);
++
++/* DBGR pstore ring snapshot helpers for piano-panic-record (reads copy 0). */
++uint64_t
++console_pstore_mark(void)
++{
++	return console_pstore_hdr != NULL ? __atomic_load_n(&console_pstore_total, __ATOMIC_RELAXED) : UINT64_MAX;
++}
++
++uint32_t
++console_pstore_copy_since(volatile uint8_t *dst, uint32_t cap, uint64_t mark, uint32_t before)
++{
++	const uint32_t ring = console_pstore_cap;
++	if (console_pstore_hdr == NULL || console_pstore_data == NULL || ring == 0 || cap == 0) {
++		return 0;
++	}
++	const uint64_t total = __atomic_load_n(&console_pstore_total, __ATOMIC_RELAXED);
++	if (total == 0) {
++		return 0;
++	}
++	const uint32_t size = total < ring ? (uint32_t)total : ring;
++	const uint32_t start = (uint32_t)(total % ring);
++	uint64_t want = cap;
++	if (mark <= total) {
++		const uint64_t delta = total - mark;
++		want = delta > UINT64_MAX - before ? UINT64_MAX : delta + before;
++	}
++	want = want < size ? want : size;
++	const uint32_t n = want < cap ? (uint32_t)want : cap;
++	uint32_t pos = (uint32_t)((start + ring - want) % ring);
++	for (uint32_t i = 0; i < n; i++) {
++		dst[i] = console_pstore_data[pos];
++		if (++pos == ring) {
++			pos = 0;
++		}
++	}
++	return n;
++}
++
+ void console_pstore_init(void);
+ void
+ console_pstore_init(void)
+@@ -750,7 +790,17 @@ console_pstore_init(void)
+ 	(void)PE_parse_boot_argn("pstore-console-size", &bytes, sizeof(bytes));
+ #if defined(__arm64__) && defined(XNU_VM_GUEST)
+ 	/* 0071: reserve the tail even with a legacy full-CVP argument or recording disabled. */
+ 	if (base == PRR_CVP_BASE && bytes > PRR_PSTORE_BYTES) bytes = PRR_PSTORE_BYTES;
++	{
++		/* Reserve 128 KiB at 0x9d1d0000..0x9d1f0000 for piano-panic-record when enabled. */
++		uint64_t panic_base = 0;
++		if (base == PRR_CVP_BASE &&
++		    PE_parse_boot_argn("piano-panic-record", &panic_base, sizeof(panic_base)) &&
++		    panic_base == (PRR_CVP_BASE + 0x6d0000ULL) &&
++		    bytes > 0x6d0000ULL) {
++			bytes = 0x6d0000ULL;
++		}
++	}
+ 	piano_reset_reason_init(base, bytes);
+ #endif
+ 	if (bytes < 0x10000 || bytes > 0x1000000) {
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+index 6666666..7777777 100644
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -73,6 +73,10 @@
+ #include <kern/clock.h>
+ #if defined(__arm64__) && defined(XNU_VM_GUEST)
+ #include <console/piano_reset_reason.h>
++#include <stdarg.h>
++#include <arm64/piano_reset_cause.h>
++extern void piano_reset_cause_set(uint8_t cause);
++extern void piano_panic_record_write(unsigned long caller, const char *fmt, va_list *args);
+ #endif
+ #include <kern/telemetry.h>
+ #include <kern/trap_telemetry.h>
+@@ -1260,6 +1264,12 @@
+ #pragma clang diagnostic pop
+ 
+ #if defined(__arm64__) && defined(XNU_VM_GUEST)
++	piano_reset_cause_set(PIANO_RESET_PANIC);
++	if (debugger_current_op == DBOP_PANIC) {
++		piano_panic_record_write(debugger_panic_caller, debugger_panic_str, debugger_panic_args);
++	} else {
++		piano_panic_record_write(0, debugger_message, NULL);
++	}
+ 	piano_panic_text_begin();
+ 	/* 0071: claim before formatting so a nested panic never waits on/replaces this one. */
+ 	if (piano_reset_reason_panic_claim()) {

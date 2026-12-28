@@ -102,7 +102,6 @@ volatile int32_t piano_dwc3_cold = 0;
 // PianoDwc3 (configs/k27-native-kexts.txt) and is a library of PianoDwc3.json, so the KC resolves both to A830's single copy, as for
 // PianoTouch, PianoKeyboard, PianoWifi and PianoBluetooth. The protocol is A830's: 0 free, else the holder's tag, compare-exchange.
 extern volatile uint32_t sm8750_gcc_vote_owner;
-extern volatile uint32_t sm8750_rpmh_drv2_owner;
 // sys/conf.h's KERNEL_PRIVATE declaration (bsd_stubs.c, exported by the kernel): /dev/pianousb's cdevsw marked kqueue-capable.
 int cdevsw_setkqueueok(int, const struct cdevsw *, int);
 // The kernel's sysctl by name (bsd/kern/kern_newsysctl.c), as PianoPolicy uses it: k27 0069's machdep.piano_restart_started, by name,
@@ -1636,28 +1635,30 @@ bool coldRsc()
 }
 
 // One rail: enable = mode 7 (high power), the set point, enable 1 (PianoKeyboard's order); else enable 0 only (the test hook).
+struct sm8750_rpmh_cmd { uint32_t addr; uint32_t data; uint32_t wait; };
+extern "C" int sm8750_rpmh_write_batch(uint32_t state, const struct sm8750_rpmh_cmd *cmds, uint32_t count);
+
 int coldRailVote(unsigned i, uint16_t mv, bool enable)
 {
+  (void)coldRsc;
+  (void)coldRscRd;
+  (void)coldRscWr;
+  (void)coldRscSleep;
+  (void)coldRscDelay;
   if (i >= cold::kRails) return -22;
   if (!coldCmdDb() && !gRailAddr[i]) return -19;
-  if (!gRailAddr[i] || !coldRsc()) return -19;
+  if (!gRailAddr[i]) return -19;
   const PianoWcnVrmCmd on[3] = {{PianoWcnVrmMode, PianoWcnVrmModeNpm}, {PianoWcnVrmVoltage, mv}, {PianoWcnVrmEnable, 1}};
   const PianoWcnVrmCmd off[1] = {{PianoWcnVrmEnable, 0}};
-  uint32_t waits = 0;
-  const uint32_t held = __atomic_load_n(&sm8750_rpmh_drv2_owner, __ATOMIC_ACQUIRE);
-  if (held) note("cold: rsc: the DRV-2 lock is held by %#x: waiting (at most 2 s)", held);
-  if (!lockTake(&sm8750_rpmh_drv2_owner, 200000, &waits)) {
-    note("cold: rsc: the DRV-2 lock stayed held by %#x for 2 s: %s not voted", __atomic_load_n(&sm8750_rpmh_drv2_owner, __ATOMIC_ACQUIRE),
-         cold::kRailTable[i].cmdDb);
-    return -16;
-  }
-  pianobt::VrmResult res;
-  const pianobt::RscIo io = {nullptr, coldRscRd, coldRscWr, coldRscSleep, coldRscDelay};
-  const int rc = pianobt::vrmSend(gRscState, io, gRailAddr[i], enable ? on : off, enable ? 3 : 1, res);
-  lockGive(&sm8750_rpmh_drv2_owner);
-  note("cold: rsc: %s (%#x) %s: TCS %d %s after %u us (status %#x %#x %#x; DRV-2 lock after %u waits of 10 us)", cold::kRailTable[i].cmdDb,
-       gRailAddr[i], enable ? "mode 7, set point, enable 1" : "enable 0", res.tcs, res.done ? "completed" : rc == -16 ? "NOT sent (no idle TCS)" :
-       "NOT completed (left in flight, not used again)", res.waitedUs, res.status[0], res.status[1], res.status[2], waits);
+  const PianoWcnVrmCmd *src = enable ? on : off;
+  const unsigned cnt = enable ? 3 : 1;
+  sm8750_rpmh_cmd batch[3];
+  for (unsigned k = 0; k < cnt; ++k) batch[k] = {gRailAddr[i] + src[k].reg, src[k].value, 1u};
+  const int kr = sm8750_rpmh_write_batch(0u, batch, cnt);
+  const int rc = kr == 0 ? 0 : kr == 6 ? -16 : kr == 49 ? -60 : -5;
+  note("cold: rsc: %s (%#x) %s via sm8750_rpmh_write_batch: %s (kr %d)", cold::kRailTable[i].cmdDb,
+       gRailAddr[i], enable ? "mode 7, set point, enable 1" : "enable 0",
+       rc == 0 ? "completed" : rc == -16 ? "NOT sent (busy)" : "NOT completed", kr);
   return rc;
 }
 
@@ -1862,7 +1863,8 @@ bool gWedgeGaveUp;
 uint64_t gWedgeSimAtMs;
 
 // coldStart: UsbCold.h's c1..c5 first (power, stop, rails, repeater, M31 PHY), instead of trusting what the firmware left.
-bool takeover(bool coldStart)
+// restored: sleepStep() already ran sleepPowerUp() and cold::coldStart() (including PHY init).
+bool takeover(bool coldStart, bool restored = false)
 {
   using namespace dwc3;
   using namespace pianohw;
@@ -1911,7 +1913,7 @@ bool takeover(bool coldStart)
   if (!gGadget.halt(100)) note("no halt within 100 ms (DSTS %08x): continuing with the soft reset", gHal.rd(DSTS));
   stage(13, "takeover: DMA memory");
   if (!dmaAlloc()) { stage(-13, "takeover: DMA memory"); return false; }
-  if (gArgs.phy && !coldStart) {   // the cold start's c5 did it
+  if (gArgs.phy && !coldStart && !restored) {   // the cold start's c5 did it
     stage(14, "takeover: M31 eUSB2 PHY init");
     phyInit();
   }
@@ -1970,7 +1972,10 @@ bool takeover(bool coldStart)
   if (!sessionValid()) note("QSCRATCH readback differs (continuing)");
   stage(19, "takeover: run");
   // From here on the host may be enumerating: notes only through the note thread.
-  if (!gGadget.run(50)) gHal.note("DSTS %08x: the core did not leave halt within 50 ms", gHal.rd(DSTS));
+  if (!gGadget.run(50)) {
+    gHal.note("DSTS %08x: the core did not leave halt within 50 ms", gHal.rd(DSTS));
+    return false;
+  }
   piano_dwc3_stage = 20;
   gHal.note("stage 20 running: DCFG %08x DCTL %08x DSTS %08x GEVNTCOUNT %08x; waiting for the Mac (VID:PID %04x:%04x)", gHal.rd(DCFG),
             gHal.rd(DCTL), gHal.rd(DSTS), gHal.rd(GEVNTCOUNT), kVendor, gArgs.pid);
@@ -2113,6 +2118,30 @@ struct SleepPowerHal {
   void udelay(unsigned us) { IODelay(us); }
 };
 
+void replayQscratch()
+{
+  // QSCRATCH writes recorded while asleep or unclocked (a takeover cut by a sleep): written once awake with the glue clocked.
+  IOLockLock(gSleepLock);
+  uint32_t offset[UsbSleep::kRecorded], value[UsbSleep::kRecorded];
+  unsigned replay = 0;
+  if (gSleep.state() == SleepState::awake && gSleep.recorded() && glueClocked()) {
+    replay = gSleep.recorded();
+    for (unsigned i = 0; i < replay; ++i) {
+      offset[i] = gSleep.recordedOffset(i);
+      value[i] = gSleep.recordedValue(i);
+    }
+    gSleep.replayed();
+  }
+  IOLockUnlock(gSleepLock);
+  for (unsigned i = 0; i < replay; ++i) {
+    wr32(gQs.va + offset[i], value[i]);
+    dsb();
+    gHal.note("QSCRATCH %#x = %08x written (recorded while asleep or unclocked), reads %08x", offset[i], value[i], rd32(gQs.va + offset[i]));
+  }
+}
+
+static bool gResumeReady = true;
+
 bool sleepStep()
 {
   using namespace dwc3;
@@ -2127,7 +2156,8 @@ bool sleepStep()
       gHal.wr(GEVNTSIZ, GEVNTSIZ_INTMASK | Layout::kEventBytes);
       gHal.barrier();
     }
-    if (o.halt) {
+    if (o.halt && gResumeReady) {
+      if (gIrqMode) irqOff("system sleep");
       const bool halted = gGadget.sleepDisconnect();
       __atomic_store_n(&gDomainConfigured, 0u, __ATOMIC_RELEASE);
       __atomic_store_n(&gDomainNet, 0u, __ATOMIC_RELEASE);
@@ -2154,56 +2184,69 @@ bool sleepStep()
     const bool wasQuiesced = gSleep.state() == SleepState::quiesced;
     IOLockUnlock(gSleepLock);
     if (wasQuiesced) {
+      // Restore the device-owned hardware once per PM wake, before any device MMIO.
       SleepPowerHal ph;
       const SleepWakeResult wake = sleepPowerUp(ph);
-      if (wake.ok() && wake.usb30WasCollapsed && coldMap()) {
-        ColdHal h;
-        (void)cold::coldStart(h, cold::kStepsDefault | cold::kStepBcr);
+      ColdHal h;
+      const uint32_t steps = cold::kStepsDefault | (wake.usb30WasCollapsed ? cold::kStepBcr : 0u);
+      const cold::Result restored = (wake.ok() && coldMap()) ? cold::coldStart(h, steps) : cold::Result{};
+      const bool clocked = glueClocked();
+      IOLockLock(gSleepLock);
+      const SleepOn o = gSleep.on(clocked);
+      const uint32_t n = gSleep.wakes();
+      IOLockUnlock(gSleepLock);
+      gSnpsId = 0;
+      // Reuse the existing DMA allocation and SMMU domain; never allocate another
+      // identity table on resume or overwrite another client's stream mapping.
+      const bool domain = restored.ok() && restored.rptInit && restored.phyInit && clocked &&
+                          (!gArgs.smmu || (gArgs.smmu == 2 ? identityVerify() : smmuSetup()));
+      gResumeReady = o.touch && restored.ok() && restored.rptInit && restored.phyInit && domain;
+      if (gResumeReady) {
+        replayQscratch();
+        gResumeReady = takeover(false, /*restored=*/true);
+        if (gResumeReady && gArgs.irq && !gIrqMode) {
+          gIrqMiss = pianoirq::missGuard(3);
+          gIrqMode = attachCoreInterrupt();
+        }
       }
-    }
-    const bool clocked = glueClocked();
-    IOLockLock(gSleepLock);
-    const SleepOn o = gSleep.on(clocked);
-    const uint32_t n = gSleep.wakes();
-    IOLockUnlock(gSleepLock);
-    if (!o.touch) {
-      using namespace pianohw;
-      gHal.note("wake %u: the glue is NOT clocked (GDSC %08x, master %08x, cfg_noc %08x, aggre %08x): the core and QSCRATCH are left "
-                "alone for the rest of the boot", n, gcc(kGccUsb30Gdsc), gcc(kGccUsb30Master), gcc(kGccCfgNocUsb3Axi),
-                gcc(kGccAggreUsb3Axi));
-    } else if (o.reconnect) {
-      const bool ok = gGadget.sleepConnect();
-      gHal.note("wake %u: the glue clocked: %s", n, ok ? "connected again (RUN_STOP on): the Mac enumerates afresh"
-                                                       : "the core did not restart (DSTS below); left as it is");
-      if (!ok) gHal.note("DSTS %08x DCTL %08x", gHal.rd(DSTS), gHal.rd(DCTL));
-    } else {
-      gHal.note("wake %u: the glue clocked; %s", n, gGadget.configured() ? "kept: the console goes on" : "polling again");
-      gGadget.traceMore(32, 16);   // the requests the Mac sent while frozen (answered now) and their EP0 recovery in the log
-      if (gArgs.wedgeSim == n) {
+      if (!gResumeReady) {
+        IOLockLock(gSleepLock);
+        gSleep.restoreFailed();
+        IOLockUnlock(gSleepLock);
+      }
+      gHal.note("wake %u: USB restore %s; clocks %u repeater %u PHY %u domain %u bcr %u; new enumeration required",
+                n, gResumeReady ? "ready" : "failed", clocked, restored.rptInit, restored.phyInit, domain,
+                wake.usb30WasCollapsed ? 1u : 0u);
+      if (gResumeReady && gArgs.wedgeSim == n) {
         gWedgeSimAtMs = nowNs() / 1000000 + 5000;
-        gHal.note("wake %u: piano-usb-wedge-sim=%u: the gadget is marked wedged in 5 s (the controller recovery's test hook)", n, gArgs.wedgeSim);
+        gHal.note("wake %u: piano-usb-wedge-sim=%u: the gadget is marked wedged in 5 s (the controller recovery's test hook)", n,
+                  gArgs.wedgeSim);
+      }
+    } else {
+      const bool clocked = glueClocked();
+      IOLockLock(gSleepLock);
+      const SleepOn o = gSleep.on(clocked);
+      const uint32_t n = gSleep.wakes();
+      IOLockUnlock(gSleepLock);
+      if (!o.touch) {
+        using namespace pianohw;
+        gHal.note("wake %u: the glue is NOT clocked (GDSC %08x, master %08x, cfg_noc %08x, aggre %08x): the core and QSCRATCH are left "
+                  "alone for the rest of the boot", n, gcc(kGccUsb30Gdsc), gcc(kGccUsb30Master), gcc(kGccCfgNocUsb3Axi),
+                  gcc(kGccAggreUsb3Axi));
+      } else {
+        gHal.note("wake %u: the glue clocked; %s", n, gGadget.configured() ? "kept: the console goes on" : "polling again");
+        gGadget.traceMore(32, 16);   // the requests the Mac sent while frozen (answered now) and their EP0 recovery in the log
+        if (gArgs.wedgeSim == n) {
+          gWedgeSimAtMs = nowNs() / 1000000 + 5000;
+          gHal.note("wake %u: piano-usb-wedge-sim=%u: the gadget is marked wedged in 5 s (the controller recovery's test hook)", n, gArgs.wedgeSim);
+        }
       }
     }
     IOLockLock(gSleepLock);
   }
-  // QSCRATCH writes recorded while asleep or unclocked (a takeover cut by a sleep): written once awake with the glue clocked.
-  uint32_t offset[UsbSleep::kRecorded], value[UsbSleep::kRecorded];
-  unsigned replay = 0;
-  if (gSleep.state() == SleepState::awake && gSleep.recorded() && glueClocked()) {
-    replay = gSleep.recorded();
-    for (unsigned i = 0; i < replay; ++i) {
-      offset[i] = gSleep.recordedOffset(i);
-      value[i] = gSleep.recordedValue(i);
-    }
-    gSleep.replayed();
-  }
-  const bool usable = gSleep.coreUsable();
+  const bool usable = gResumeReady && gSleep.coreUsable();
   IOLockUnlock(gSleepLock);
-  for (unsigned i = 0; i < replay; ++i) {
-    wr32(gQs.va + offset[i], value[i]);
-    dsb();
-    gHal.note("QSCRATCH %#x = %08x written (recorded while asleep or unclocked), reads %08x", offset[i], value[i], rd32(gQs.va + offset[i]));
-  }
+  if (usable) replayQscratch();
   return usable;
 }
 

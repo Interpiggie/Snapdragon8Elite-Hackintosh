@@ -75,6 +75,7 @@ static uint64_t hostDmaAddress (const void *p)
 static uint64_t hostPerfNow () { return 0; }
 static void hostPerfSpan (unsigned, uint64_t, uint64_t) {}
 static void hostPerfDepth (int) {}
+static bool hostPowerClocksUp (void);
 #include "../RootQueue.h"
 #include "../RootCommands.h"
 // RootPower.h's port.
@@ -99,6 +100,8 @@ static void hostPowerPanic (const char *text)
   gPanicText = text;
   if (getenv ("UFS_TEST_VERBOSE")) printf ("  panic: NativeUfs: %s\n", text);
 }
+static bool hostPowerGateClocks (const char **why, uint32_t *gatedCount);
+static bool hostPowerRestoreClocks (const char **why);
 #include "../RootPower.h"
 
 static bool linesContain (const char *needle)

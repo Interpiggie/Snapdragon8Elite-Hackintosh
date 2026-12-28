@@ -241,12 +241,58 @@ static void wakeFailures ()
 
 static void panicPath ()
 {
-  // The panic path never waits on the hold (it would wait for ever): its command meets the hibernated link and times out.
+  // The panic path never waits on the hold, and while clocks are gated it refuses before touching unclocked HC MMIO.
   reset ();
   assert (hostSuspend ());
   gHostPanic = true;
+  assert (hostRead4k (0, 1, 1, out.data ()) == kIOReturnNotReady && m.doorbellInHibern8 == 0 && gHoldWaits == 0);
+  assert (m.hcReadsWhileGated == 0 && m.hcWritesWhileGated == 0);
+  // With clocks up and the link still in Hibern8, the panic path bypasses the hold and times out instead of blocking.
+  m.clocksUp = true;
   assert (hostRead4k (0, 1, 1, out.data ()) == kIOReturnTimeout && m.doorbellInHibern8 == 1 && gHoldWaits == 0);
-  puts ("PASS: the panic path is not held (its log write cannot reach a hibernated link and times out instead of blocking)");
+  puts ("PASS: the panic path refuses unclocked HC MMIO and never blocks on the hold when clocked");
+}
+
+static void clockGatingAndSentinel ()
+{
+  // Normal suspend/resume gates clocks after Hibern8 enter and restores before HC sentinel readback / Hibern8 exit.
+  reset ();
+  reg (0x50) = 0x12340000;
+  reg (0x54) = 0x00000008;
+  assert (hostSuspend () && !m.clocksUp && m.gateCalls == 1 && gPower.clocksGated == 9);
+  assert (hostResume () && m.clocksUp && m.restoreCalls == 1 && gPower.clocksGated == 0);
+  assert (linesContain ("resume 1: HC sentinel retained"));
+
+  // Gate failure while clocks are still up aborts cleanly via relink and releases the queue.
+  reset ();
+  m.gateClocksFail = true;
+  assert (!hostSuspend () && m.clocksUp && !gHostHeld && gPower.state == UfsPower::On && gPanics == 0 && m.exitCommands == 1 && m.nops == 1);
+
+  // Gate failure leaving clocks down panics without reading unclocked HC MMIO.
+  reset ();
+  m.gateClocksFail = true;
+  m.gateClocksLeaveDown = true;
+  assert (!hostSuspend () && gPanics == 1 && gPower.state == UfsPower::Failed && !m.clocksUp);
+  assert (m.hcReadsWhileGated == 0);
+
+  // Resume clock restore failure retries kResumeAttempts times and panics without touching unclocked HC MMIO.
+  reset ();
+  assert (hostSuspend () && !m.clocksUp);
+  m.restoreClocksFail = true;
+  assert (!hostResume () && m.restoreCalls == kResumeAttempts && gPanics == 1 && gPower.state == UfsPower::Failed);
+  assert (m.hcReadsWhileGated == 0 && m.hcWritesWhileGated == 0 && gPanicText.find ("clock restore") != std::string::npos);
+
+  // HC sentinel mismatch fails closed immediately without issuing DME_GET, Hibern8 exit, or NOP OUT.
+  reset ();
+  reg (0x34) = 1;
+  reg (0x50) = 0x12340000;
+  assert (hostSuspend ());
+  const unsigned getBefore = m.getCommands, h8Before = m.manualH8Calls;
+  reg (0x50) = 0;   // simulate context loss across GDSC/CX collapse
+  assert (!hostResume () && gPanics == 1 && gPower.state == UfsPower::Failed);
+  assert (linesContain ("HC sentinel CHANGED") && gPanicText.find ("HC context changed across sleep") != std::string::npos);
+  assert (m.manualH8Calls == h8Before && m.getCommands == getBefore && m.exitCommands == 0 && m.nops == 0);
+  puts ("PASS: clock gating and HC sentinel: gate/restore hooks, fail-closed sentinel, relink on safe gate failure, panic guards without unclocked MMIO");
 }
 
 int main ()
@@ -257,5 +303,6 @@ int main ()
   failuresAtTheLink ();
   wakeFailures ();
   panicPath ();
+  clockGatingAndSentinel ();
   puts ("PASS: RootPower.h (native-ufs-suspend=1, native-ufs-ahit=MS)");
 }

@@ -42,6 +42,8 @@ struct Model {
   uint64_t queryRefused = 0;
   bool flagSticky = false;
   std::vector<std::string> queries;            // "r3:02", "r5:0e", "s6:0e" ... in order
+  bool clocksUp = true, gateClocksFail = false, gateClocksLeaveDown = false, restoreClocksFail = false;
+  unsigned gateCalls = 0, restoreCalls = 0, hcReadsWhileGated = 0, hcWritesWhileGated = 0, manualH8Calls = 0;
 };
 static Model m;
 
@@ -182,10 +184,12 @@ static void doorbell (uint32_t value)
 static uint64_t io (unsigned op, uint64_t address, uint64_t value, void *bytes)
 {
   if (op == 0) {
+    if (!m.clocksUp) ++m.hcReadsWhileGated;
     if (address == 0x20 && m.exitAt && m.now >= m.exitAt) { reg (0x20) |= 0x20; m.exitAt = 0; }
     return m.registers.at (address / 4);
   }
   if (op == 1) {
+    if (!m.clocksUp) ++m.hcWritesWhileGated;
     ++m.writes;
     if (address == 0x20) { reg (0x20) &= ~uint32_t (value); return 0; }
     if (address == 0x18) {
@@ -267,5 +271,29 @@ static void hostPowerStoreResume () {}
 static void hostCpuQosQuiesce () {}
 static void hostCpuQosResume () {}
 static void hostAsyncDisarmTimeout () {}   // the engine's lazy watchdog (the harness has none)
-static void hostManualHibern8Notify (bool) {}
+static void hostManualHibern8Notify (bool on) { if (on) ++m.manualH8Calls; }
 static void hostRestoreWriteBooster () {}
+static bool hostPowerGateClocks (const char **why, uint32_t *gatedCount)
+{
+  ++m.gateCalls;
+  if (m.gateClocksFail) {
+    if (m.gateClocksLeaveDown) m.clocksUp = false;
+    *gatedCount = 0;
+    if (why) *why = "mock clock gate failure";
+    return false;
+  }
+  m.clocksUp = false;
+  *gatedCount = 9;
+  return true;
+}
+static bool hostPowerRestoreClocks (const char **why)
+{
+  ++m.restoreCalls;
+  if (m.restoreClocksFail) {
+    if (why) *why = "mock clock restore failure";
+    return false;
+  }
+  m.clocksUp = true;
+  return true;
+}
+static bool hostPowerClocksUp (void) { return m.clocksUp; }

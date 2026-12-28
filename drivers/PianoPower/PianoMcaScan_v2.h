@@ -329,6 +329,25 @@ static inline int piano_mca_scan_valid_5v_pdo(const PianoMcaScan *s, uint32_t ca
             s->pdo_cand[cand_idx][0][2] >= 500u && s->pdo_cand[cand_idx][0][2] <= 5000u) ? 1 : 0;
 }
 
+/* Post-MiPPS OS4 compact 3-entry list in 0x21012: slot 0 = 5000..11000 mV APDO,
+ * slot 1 = 5000 mV @ 3000 mA Fixed, slot 2 = 9000 mV @ 3000 mA Fixed.
+ * Used for ABI classification only when 0x21011 == LE32(1) (PD_VERIFIED survived sleep/wake). */
+static inline int piano_mca_scan_valid_os4_compact_pdo(const PianoMcaScan *s)
+{
+    if (!s) return 0;
+    const int idx = piano_mca_scan_index(0x21012u);
+    if (idx < 0 || s->rc[idx] != 0 || s->pay_len[idx] != 256u) return 0;
+    if (s->pdo_fmt[1] != PIANO_MCA_PDO_FMT_12B_TRIPLET || s->pdo_unusable[1] || s->pdo_cand_n[1] != 3u)
+        return 0;
+    const uint32_t *p0 = s->pdo_cand[1][0];
+    const uint32_t *p1 = s->pdo_cand[1][1];
+    const uint32_t *p2 = s->pdo_cand[1][2];
+    const int p0_ok = p0[0] == 5000u && p0[1] == 11000u && (p0[2] == 3000u || p0[2] == 5000u);
+    const int p1_ok = p1[0] == 5000u && p1[1] == 5000u && p1[2] == 3000u;
+    const int p2_ok = p2[0] == 9000u && p2[1] == 9000u && p2[2] == 3000u;
+    return (p0_ok && p1_ok && p2_ok) ? 1 : 0;
+}
+
 static inline uint8_t piano_mca_scan_pdo_count_for(const PianoMcaScan *s, PianoMcaAbi abi)
 {
     if (!s || !s->done) return 0u;
@@ -351,7 +370,7 @@ static inline uint8_t piano_mca_scan_pdo_fmt_for(const PianoMcaScan *s, PianoMca
  * - Does NOT require 0x21028 rc!=0 (disproven on live OS4.0.5.0 where 0x21025..0x2102c all
  *   return rc=0, len=256, nz=0).
  * - Rejects OS3 (delta=0) and hypothetical OS5 (delta=+2) via disjoint multi-anchor checks:
- *   OS4 requires 0x2100c==0, 0x2100d in {1,2}, 0x2100e in {1,2}, 0x21011 empty, 0x21012 valid
+ *   OS4 requires 0x2100c==0, 0x2100d in {1,2}, 0x2100e in {1,2}, 0x21011 empty or a verified scalar, 0x21012 valid
  *   5000 mV PDO, 0x21013 no PDO, 0x21016 != 0, 0x21017 in {1,2}, 0x21021 == 0, 0x21023 == 1.
  * - Detached/unplugged boots return UNKNOWN (writes stay fail-closed until PD sink verified). */
 static inline PianoMcaAbi piano_mca_scan_classify_ex(
@@ -414,7 +433,22 @@ static inline PianoMcaAbi piano_mca_scan_classify_ex(
             return PIANO_MCA_ABI_UNKNOWN;
         if (!piano_mca_scan_ok_u32(s, 0x21021u, &otg_plug) || otg_plug != 0u) return PIANO_MCA_ABI_UNKNOWN;
         if (!piano_mca_scan_ok_u32(s, 0x21023u, &snk_src) || snk_src != 1u) return PIANO_MCA_ABI_UNKNOWN;
-        if (s->rc[i11] != 0 || s->pdo_cand_n[0] != 0u || s->nz[i11] != 0u) return PIANO_MCA_ABI_UNKNOWN;
+        if (s->rc[i11] != 0 || s->pdo_cand_n[0] != 0u) return PIANO_MCA_ABI_UNKNOWN;
+        const int compact_pdo12 = piano_mca_scan_valid_os4_compact_pdo(s);
+        const int i13_ok_compact = compact_pdo12 && !has_pdo13 && s->rc[i13] == 0 && s->pay_len[i13] == 256u &&
+                                   (s->nz[i13] == 0u || (s->nz[i13] == 1u && s->w[i13][0] >= 1u && s->w[i13][0] <= 7u));
+        /* OS4 PD_VERIFIED can survive sleep. The old OS3 PDO slot then contains
+         * exactly LE32(1) and zero padding, and on a MiPPS-verified adapter
+         * 0x21012 can already hold the compact 3-entry list while 0x21013 holds
+         * the active object scalar (1..7). This determines the ABI only: never
+         * import authentication or current from a scan. */
+        if (s->nz[i11] != 0u &&
+            (!(s->answered_mask & (1ULL << i11)) || s->pay_len[i11] != 256u ||
+             s->w[i11][0] != 1u || s->nz[i11] != 1u || role != 1u || pd_state != 2u ||
+             (!(valid_pdo12 && s->pay_len[i12] == 256u && s->pdo_fmt[1] == PIANO_MCA_PDO_FMT_12B_TRIPLET &&
+                !s->pdo_unusable[1] && s->rc[i13] == 0 && s->pay_len[i13] == 256u && s->nz[i13] == 0u) &&
+              !i13_ok_compact)))
+            return PIANO_MCA_ABI_UNKNOWN;
         if (has_pdo13) return PIANO_MCA_ABI_UNKNOWN; /* rejects OS5 +2 shift */
 
         if (role == 0u) {
@@ -424,7 +458,7 @@ static inline PianoMcaAbi piano_mca_scan_classify_ex(
             return valid_pdo12 ? PIANO_MCA_ABI_OS4 : PIANO_MCA_ABI_UNKNOWN;
         }
         if (role != 1u && role != 2u) return PIANO_MCA_ABI_UNKNOWN;
-        if (valid_pdo12) return PIANO_MCA_ABI_OS4;
+        if (valid_pdo12 || (s->nz[i11] == 1u && s->w[i11][0] == 1u && i13_ok_compact)) return PIANO_MCA_ABI_OS4;
         if (pd_state == 1u && s->rc[i12] == 0 && s->nz[i12] == 0u)
             return PIANO_MCA_ABI_OS4_NOPDO;
         return PIANO_MCA_ABI_UNKNOWN;

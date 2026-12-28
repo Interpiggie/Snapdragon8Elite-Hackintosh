@@ -598,6 +598,56 @@ static void busocpMipps() {
   CHECK(b.d.busocp_ma == 7000);
 }
 
+// Parallel PMIH0108 buck assist during MiPPS-verified CC (thermal_high=1):
+// SC8541 stays <= 3800 mA IBUS (within 8 A BATOCP) while buck steps 500 -> 2200 mA ICL / 4400 mA FCC,
+// and drops immediately back to 500/500 on TDIE derate, CV entry, or thermal_high=0.
+static void parallelBuckMipps67W() {
+  {
+    Bench b;
+    b.c.mipps = 1; b.c.thermal_high = 1; b.c.full_charge = 1;
+    b.d.mipps_done = 1; b.d.mipps_verified = 1; b.d.source_budget_ma = 6000;
+    b.y.apdo_ma = 6000;
+    CHECK(b.toCC());
+    // Before SC8541 reaches 2.8 A, buck must stay at the 500/500 barrier.
+    CHECK(b.p.out.buck_icl_ma == 500 && b.p.out.buck_fcc_ma == 500);
+    // Let CC ramp SC8541 to 3800 mA and then parallel buck ramp 500 -> 1000 -> 1500 -> 2000 -> 2200 mA.
+    b.ticks(300);   // 30 s
+    CHECK(b.s.state == PIANO_CPS_CC);
+    CHECK(b.s.ibus_target_ma == PIANO_CPS_STAGE_IBUS_MA);   // SC8541 strictly capped at 3800 mA
+    CHECK(b.s.ibat_target_ma == 12000);                     // full dual-path target
+    CHECK(b.p.out.buck_icl_ma == 2200);                     // 3800 + 2200 = 6000 mA MiPPS budget
+    CHECK(b.p.out.buck_fcc_ma == 4400);                     // min(12000 - 7600, 2 * 2200, 4500)
+    // Live SC8541 ibus_ma overshoot above 3800 mA immediately trims parallel buck ICL so total IBUS stays <= 6000 mA.
+    b.pumpObeys = false;
+    b.d.adc.valid = (1u << PIANO_CP_ADC_IBUS) | (1u << PIANO_CP_ADC_TDIE) | (1u << PIANO_CP_ADC_VBUS);
+    b.d.adc.ibus_ma = 4600; b.d.adc.vbus_mv = 9000; b.d.adc.tdie_dc = 600;
+    b.tick(100);
+    CHECK(b.p.out.buck_icl_ma == 1400 && b.p.out.buck_fcc_ma == 2800);
+    // Die temp rising to 115 C immediately drops buck back to 500/500 while CP stays safe.
+    b.d.adc.ibus_ma = 3800; b.d.adc.vbus_mv = 9000; b.d.adc.tdie_dc = 1150;
+    b.tick(100);
+    CHECK(b.p.out.buck_icl_ma == 500 && b.p.out.buck_fcc_ma == 500);
+    // Recovering cool allows parallel buck to ramp again; entering CV snaps back to 500/500.
+    b.d.adc.tdie_dc = 600;
+    b.ticks(100);
+    CHECK(b.p.out.buck_icl_ma == 2200);
+    b.y.vbat_max_mv = 4473 - 30;
+    b.ticks(10);
+    CHECK(b.s.state == PIANO_CPS_CV);
+    CHECK(b.p.out.buck_icl_ma == 500 && b.p.out.buck_fcc_ma == 500);
+  }
+  {
+    // Unverified MiPPS (5 A) or thermal_high=0 keeps buck locked at 500/500.
+    Bench b;
+    b.c.mipps = 1; b.c.thermal_high = 1; b.c.full_charge = 1;
+    b.d.mipps_done = 1; b.d.mipps_verified = 0; b.d.source_budget_ma = 5000;
+    b.y.apdo_ma = 6000;
+    CHECK(b.toCC());
+    b.ticks(300);
+    CHECK(b.s.state == PIANO_CPS_CC && b.p.out.buck_icl_ma == 500 && b.p.out.buck_fcc_ma == 500);
+  }
+}
+
 int main() {
   ladder();
   gates();
@@ -617,6 +667,7 @@ int main() {
   glue();
   busocpFloor();
   busocpMipps();
+  parallelBuckMipps67W();
   std::printf("cp_session_host: %u checks, %u failures\n", checks, failures);
   return failures ? 1 : 0;
 }

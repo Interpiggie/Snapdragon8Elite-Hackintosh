@@ -346,21 +346,24 @@ class UserlandTests(unittest.TestCase):
 
 
 class UserlandStatusTests(unittest.TestCase):
-    def test_piano_status_removed(self):
-        self.assertFalse((ROOT / 'tooling/native/piano-status').exists())
+    def test_piano_status_wired_into_default_parity_pipeline(self):
+        self.assertTrue((ROOT / 'tooling/native/piano-status/build-piano-status.sh').exists())
         values = tomllib.loads((ROOT / 'configs/userland.toml').read_text())
         names = [u.get('name') for u in values['unit']]
         self.assertNotIn('piano-status', names)
-        for rel in (
-            'configs/userland.toml',
-            'tooling/userland/stage.py',
-            'tooling/userland/sync-runtime.sh',
-            'tooling/linux/build-all-linux.sh',
-            'tooling/linux/stage-full-parity-linux.sh',
-        ):
+        for rel in ('configs/userland.toml', 'tooling/userland/sync-runtime.sh'):
             text = (ROOT / rel).read_text().lower()
             for token in ('piano-status', 'piano_status', 'pianostatus'):
                 self.assertNotIn(token, text, f'{rel} still contains {token}')
+        stage_text = (ROOT / 'tooling/userland/stage.py').read_text()
+        for token in ('add_piano_status_runtime', 'PIANO_STATUS_DIR', 'STATUS_BUNDLE_FILE'):
+            self.assertIn(token, stage_text)
+        parity_text = (ROOT / 'tooling/linux/stage-full-parity-linux.sh').read_text()
+        for token in ('build-piano-status.sh', 'PIANO_STATUS_DIR', '--skip-status', 'PIANO_STATUS'):
+            self.assertIn(token, parity_text)
+        build_all_text = (ROOT / 'tooling/linux/build-all-linux.sh').read_text()
+        for token in ('PianoStatus', 'PIANO_STATUS', 'PIANO_STATUS_DIR'):
+            self.assertIn(token, build_all_text)
 
 
 if __name__ == '__main__':
