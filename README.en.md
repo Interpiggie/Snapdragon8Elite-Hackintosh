@@ -101,13 +101,13 @@ fastboot boot piano-installer.img
 
 ## License & Credits
 
-Original code is released under the [MIT License](LICENSE); third-party notices live in [NOTICE](NOTICE). Full pinned reference index: [`refs/INDEX.md`](refs/INDEX.md). Issues and feedback: [GitHub Issues](https://github.com/mccding/Snapdragon8Elite-Hackintosh/issues).
+Original code is released under the [MIT License](LICENSE); per-file `SPDX-License-Identifier` headers (e.g. `BSD-2-Clause-Patent` / `GPL-2.0-or-later`) take precedence over the root [LICENSE](LICENSE). Third-party notices live in [NOTICE](NOTICE). Full pinned reference index: [`refs/INDEX.md`](refs/INDEX.md). Issues and feedback: [GitHub Issues](https://github.com/mccding/Snapdragon8Elite-Hackintosh/issues).
 
 | Area | Projects |
 | --- | --- |
 | **Kernel, boot & toolchain** | [apple-oss-distributions/xnu](https://github.com/apple-oss-distributions/xnu) · [Droid-VM/macOS-DroidVM](https://github.com/Droid-VM/macOS-DroidVM) · [Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium) · [UniXNU](https://github.com/UniXNU/UniXNU) · [AFK-surf/xnulinux](https://github.com/AFK-surf/xnulinux) · [mccding/UniXNU-sheng](https://github.com/mccding/UniXNU-sheng) · [torvalds/linux](https://github.com/torvalds/linux) |
 | **GPU & Metal pipeline** | [gdsjzh/SnapMetal](https://github.com/gdsjzh/SnapMetal) · [mesa/mesa](https://gitlab.freedesktop.org/mesa/mesa) · [Snapintosh/air2ir3](https://github.com/Snapintosh/air2ir3) · [Snapintosh/SnapAdreno](https://github.com/Snapintosh/SnapAdreno) · [ry-diffusion/Crimson](https://github.com/ry-diffusion/Crimson) |
-| **Device & wireless / ecosystem** | [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common) · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline) · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver) · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop) · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI) |
+| **Device & wireless / ecosystem** | [lenzhang/UniXNU-xiaomipad8pro](https://github.com/lenzhang/UniXNU-xiaomipad8pro) (initial device driver baseline) · [counhopig/xiaomipad-8pro-macos-linux](https://github.com/counhopig/xiaomipad-8pro-macos-linux) (camera ISP) · [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common) · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline) · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver) · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop) · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI) |
 | **Community & Face ID** | [sqlsec/Snapdragon-Hackintosh](https://github.com/sqlsec/Snapdragon-Hackintosh) · [mccding/RecognizeMe-piano](https://github.com/mccding/RecognizeMe-piano) (GPL-3.0) |
 
 ## Support

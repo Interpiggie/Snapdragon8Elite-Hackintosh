@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-2-Clause-Patent
 // Apple IOUSBHostFamily / AppleUSBXHCI nub power budgeting, peripheral enumeration readiness (hubs, HID, USB Audio DAC,
 // USB3 MSC/NVMe), IRQ latency vs GIC SPI 133 policy, SMMU 0x40 DMA validation, and 427-slot A2 vtable ABI invariants
 // for Xiaomi Pad 8 Pro (piano, SM8750). Pure freestanding C++ for both PianoUsbHost/PianoXhciHost and host tests.

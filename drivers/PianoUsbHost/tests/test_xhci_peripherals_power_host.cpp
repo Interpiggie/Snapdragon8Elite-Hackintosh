@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host unit tests for Apple nub power budgets (OTG SC8541 vs self-powered PD dock vs sink-host), multi-peripheral
 // enumeration (USB hubs, HID, isoch Audio DAC, USB3 MSC/NVMe), SPI 133 vs 1 kHz poll tradeoffs, SMMU 0x40 64-bit
 // DMA/TRB/DCBAA bounds, and the 427-slot PianoXhciHost A2 vtable invariant.

@@ -101,13 +101,13 @@ fastboot boot piano-installer.img
 
 ## 授權與致謝
 
-本專案原創程式碼以 [MIT 授權](LICENSE) 發布，第三方程式碼說明見 [NOTICE](NOTICE)。完整上游參考索引見 [`refs/INDEX.md`](refs/INDEX.md)；回饋與問題請提交至 [GitHub Issues](https://github.com/mccding/Snapdragon8Elite-Hackintosh/issues)。
+本專案原創程式碼以 [MIT 授權](LICENSE) 發布，逐檔案 `SPDX-License-Identifier`（如 `BSD-2-Clause-Patent` / `GPL-2.0-or-later`）優先於根目錄 [LICENSE](LICENSE)，第三方程式碼說明見 [NOTICE](NOTICE)。完整上游參考索引見 [`refs/INDEX.md`](refs/INDEX.md)；回饋與問題請提交至 [GitHub Issues](https://github.com/mccding/Snapdragon8Elite-Hackintosh/issues)。
 
 | 領域 | 致謝專案 |
 | --- | --- |
 | **核心、引導與工具鏈** | [apple-oss-distributions/xnu](https://github.com/apple-oss-distributions/xnu) · [Droid-VM/macOS-DroidVM](https://github.com/Droid-VM/macOS-DroidVM) · [Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium) · [UniXNU](https://github.com/UniXNU/UniXNU) · [AFK-surf/xnulinux](https://github.com/AFK-surf/xnulinux) · [mccding/UniXNU-sheng](https://github.com/mccding/UniXNU-sheng) · [torvalds/linux](https://github.com/torvalds/linux) |
 | **GPU 與 Metal 管線** | [gdsjzh/SnapMetal](https://github.com/gdsjzh/SnapMetal) · [mesa/mesa](https://gitlab.freedesktop.org/mesa/mesa) · [Snapintosh/air2ir3](https://github.com/Snapintosh/air2ir3) · [Snapintosh/SnapAdreno](https://github.com/Snapintosh/SnapAdreno) · [ry-diffusion/Crimson](https://github.com/ry-diffusion/Crimson) |
-| **裝置與無線/生態驅動** | [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common) · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline) · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver) · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop) · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI) |
+| **裝置與無線/生態驅動** | [lenzhang/UniXNU-xiaomipad8pro](https://github.com/lenzhang/UniXNU-xiaomipad8pro)（早期裝置驅動基線） · [counhopig/xiaomipad-8pro-macos-linux](https://github.com/counhopig/xiaomipad-8pro-macos-linux)（相機 ISP） · [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) · [IssacL04/UniXNU-sm8750-common](https://github.com/IssacL04/UniXNU-sm8750-common) · [yzddmr6/xiaomipad-8pro-mainline](https://github.com/yzddmr6/xiaomipad-8pro-mainline) · [u0er/Unixnu-WCN7860-WiFiDriver](https://github.com/u0er/Unixnu-WCN7860-WiFiDriver) · [zheznanohana/nekodrop](https://github.com/zheznanohana/nekodrop) · [slwyts/Project-SunUEFI](https://github.com/slwyts/Project-SunUEFI) |
 | **社群貢獻與面容 ID** | [sqlsec/Snapdragon-Hackintosh](https://github.com/sqlsec/Snapdragon-Hackintosh) · [mccding/RecognizeMe-piano](https://github.com/mccding/RecognizeMe-piano)（GPL-3.0） |
 
 ## 支援與贊賞
