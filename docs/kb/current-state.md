@@ -39,7 +39,24 @@ references only; everything compiled is first-party.
 
 ## In progress
 
-- **v0.7.6.1** is ready for release (snapshot `v0.7.6.1-20261228`),
+- **v1.0.1-rc** is published (public tag `4e6fbb4`, snapshot
+  `v1.0.1-rc-20261231`), delivering dual-boot self-heal and one-click
+  Back to Android restore (5-button installer bar preserving FBE
+  userdata), universal 8 / 12 / 16 / 24 GB dynamic RAM adoption
+  (`+530 MiB` region0 reclaim), full HyperOS 4 ROM hardware video
+  decode (`PianoVideo` multi-version firmware fingerprints with TrustZone
+  `PAS(9)` fallback and OTA firmware self-heal), read-only
+  `PianoProject` OTA overlay architecture, 7-tier HiDPI with ColorSync,
+  `PianoStatus` performance profile switching, third-party PD/QC fast
+  charge, splash animation refresh, and installer download / resume /
+  `PIANOESP` hardening on the 144 Hz Adreno 830 rendering pipeline.
+- Prior release candidate **v1.0.0-rc** (*Spinning Earth*, tag
+  `b936197`, snapshot `v1.0.0-rc-20261230`) introduced the pure-Linux
+  one-click graphical installer (`fastboot boot piano-installer.img`),
+  Ed25519-verified asset downloads, Silk2 60 FPS UEFI dual-boot menu
+  with BootGuard auto-rollback, and the 144 Hz Adreno 830 rendering
+  pipeline baseline.
+- Prior patch release **v0.7.6.1** (snapshot `v0.7.6.1-20261228`),
   fixing the `SIGPIPE (141)` false failure in
   `tooling/linux/bootstrap-k27-linux.sh` ArmCpu `ICC_SGI1R_EL1`
   verification under `set -euo pipefail` (capturing `llvm-objdump`

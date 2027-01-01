@@ -1115,3 +1115,31 @@ Linux 全链路和设备验证仍须使用相应构建产物的独立清单。
 - `tooling/linux/bootstrap-k27-linux.sh`: `e4f68890de574feaf721a215dbcd4937a203a394f1b0b5cd83b8f89adcedb1c0` -> `7444c0e186f71bf9712414e178720d1b0c55d28a813b94755c8919a0c0a3d7e0` (28956 bytes, Class A, `committed`)
 - `README.md`: `d9b42d85a5b626ddcc062daf12718fbf7ab8f9da90c49f328a7f64b7e2a925e5` -> `46fdc9d45e7db139a998794097953cf2bf9a157a15787f1a9f330e4f6fd3f209` (21406 bytes, Class A, `committed`)
 - `docs/kb/current-state.md`: `85b6c0d4257a9c6bf73842fd3ea6107a9c7d64446127e69fd1b9fc6abaaa6771` -> `a4ffade2d5040ffd8abcf75907c2a702b335716fad43b0cc83b6ebbbb943f5bd` (6513 bytes, Class A, `committed`)
+
+### Docs: v1.0.0-rc Spinning Earth Trilingual README Overhaul
+
+- `README.md`: `13466b7b37a18a3b6afd10c5b9e96fb30b7c370f29a4cda6c9020cfc485a57a4` -> `c20e19a38af19d6287fd543913be79760c779afd89b3e9a0a2930c89a7f4426d` (10068 bytes, Class A, `committed`)
+
+### Docs: Stock HyperOS Single-Partition Install Prerequisite in Trilingual READMEs
+
+- `README.md`: `c20e19a38af19d6287fd543913be79760c779afd89b3e9a0a2930c89a7f4426d` -> `aefbc0d8ddfdcf4b37e2c6e03586c0a168fc9996438073e577f765ba12db0ceb` (10491 bytes, Class A, `committed`)
+
+### Compliance: NOTICE, trilingual README attribution, and SPDX cleanup (2027-01-01)
+
+- `README.md`: `aefbc0d8ddfdcf4b37e2c6e03586c0a168fc9996438073e577f765ba12db0ceb` -> `0c34ee447265c0adbee2e32a4a652f33d38ce229de6baab0a22e569dcbc67621` (10848 bytes, Class A, `committed`)
+- `README.en.md`: `ffdf39484a99ddc0874f335b7f440958c5a96cdcbcb5096f2a9ec4a69168ef8f` -> `3af6b3f7be9e1e6062558691c4fd891ee4059e7cff9bacea75183486b0e27788` (11145 bytes, Class A, `committed`)
+- `README.zh-TW.md`: `9131c6e67fe29aa462a0b6a9ae05b72e2fd0ee37ccdb08286dfc51b7fb52e7fb` -> `72bc28604c7ebdb3254a88705003968b31a38636094c706f974cf38955988693` (10850 bytes, Class A, `committed`)
+- `NOTICE`: `fae070364c8364d489387f60eb44ac57deeeec093ebc80da78a17e9d01c1c04d` -> `a19b708a757a9e3a036b210b83f1dfd13021612b654804a1222597eedbeded28` (4770 bytes, Class A, `committed`)
+- `drivers/PianoUsbHost/UsbHostPinDPolicy.h`: `4fd2088aff6b4acfec8c8c34b080a30740e577f432bc8c9a99bf31d13628badd` -> `3a73d78f44965202cab517b26f25ed5522d5a79059863ce16322a32504052114` (11531 bytes, Class A, `committed`)
+- `drivers/PianoUsbHost/XhciPeripheralPower.h`: `7e687632ca95398bffb8edc60eb47f6a1548fc1d8724fa016671b65893011a59` -> `35cd535a31940e287e2109ec4d4475c47fe65df233383c3563a642257639fd33` (11753 bytes, Class A, `committed`)
+- `drivers/PianoUsbHost/tests/test_usbhost_pind_qmp_host.cpp`: `89a02a0d11051fc90045d5e3a019f43b528ac6999ac338121ca715f7a3883aed` -> `d53557fcb48efc67ce3e1a58b8020bd7e0c7e2788c1f51fbf4497b54de3870e0` (19149 bytes, Class A, `committed`)
+- `drivers/PianoUsbHost/tests/test_xhci_peripherals_power_host.cpp`: `1f9fbd5a014bf7e7478c52eafb6fa04220281b76b2e4e2ab8e065073176d96a8` -> `288292500c7e8a28441624d3483c2e0b2c301e6f9f3a4a0530c86c9c8ad9e6bd` (12054 bytes, Class A, `committed`)
+- `drivers/include/PianoRpmhIrqOnly.h` -> `drivers/PianoCamera/PianoRpmhIrqOnly.h`: `22f40a61abafe0f3fa7dbcc5caa940922984d91e6eb0f51eaa1b564b4d815d4e` -> `22f40a61abafe0f3fa7dbcc5caa940922984d91e6eb0f51eaa1b564b4d815d4e` (1389 bytes, Class A, `committed`)
+- `drivers/include/PianoRscIrq.h` -> `drivers/PianoCamera/PianoRscIrq.h`: `cce9d0c4c9665faab7b5ceeca7f37ec25937ee2bb5cb3696305d46489cf91fa4` -> `cce9d0c4c9665faab7b5ceeca7f37ec25937ee2bb5cb3696305d46489cf91fa4` (2409 bytes, Class A, `committed`)
+
+### KB sync: register v1.0.0-rc and v1.0.1-rc snapshots (2027-01-01)
+
+- `README.md`: `0c34ee447265c0adbee2e32a4a652f33d38ce229de6baab0a22e569dcbc67621` -> `31f84e03b8b0380d16821239574098cc455a0942d0fc004fd60dfc55c791b024` (10830 bytes, Class A, `committed`)
+- `README.en.md`: `3af6b3f7be9e1e6062558691c4fd891ee4059e7cff9bacea75183486b0e27788` -> `5989d0afe5ef6d00f9c9608cbb0658ac8dd8bf5be36fff8f09241e5a4ae26e76` (11155 bytes, Class A, `committed`)
+- `README.zh-TW.md`: `72bc28604c7ebdb3254a88705003968b31a38636094c706f974cf38955988693` -> `7c6b6f5239332830cd59736f023d798a9535302f631ac1d1229825297e1500fd` (10832 bytes, Class A, `committed`)
+- `docs/kb/current-state.md`: `a4ffade2d5040ffd8abcf75907c2a702b335716fad43b0cc83b6ebbbb943f5bd` -> `6bec5c89eb9ff4f70cb0256aed805261a1f243267ee4856bc2c70f90d652e0f5` (7613 bytes, Class A, `committed`)

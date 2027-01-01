@@ -2690,9 +2690,9 @@
     },
     {
       "path": "README.md",
-      "old_sha256": "d9b42d85a5b626ddcc062daf12718fbf7ab8f9da90c49f328a7f64b7e2a925e5",
-      "new_sha256": "46fdc9d45e7db139a998794097953cf2bf9a157a15787f1a9f330e4f6fd3f209",
-      "source": "docs/readme-sync-main",
+      "old_sha256": "0c34ee447265c0adbee2e32a4a652f33d38ce229de6baab0a22e569dcbc67621",
+      "new_sha256": "31f84e03b8b0380d16821239574098cc455a0942d0fc004fd60dfc55c791b024",
+      "source": "chore/kb-sync-v100-v101",
       "class": "A",
       "status": "committed"
     },
@@ -2834,9 +2834,9 @@
     },
     {
       "path": "docs/kb/current-state.md",
-      "old_sha256": "85b6c0d4257a9c6bf73842fd3ea6107a9c7d64446127e69fd1b9fc6abaaa6771",
-      "new_sha256": "a4ffade2d5040ffd8abcf75907c2a702b335716fad43b0cc83b6ebbbb943f5bd",
-      "source": "docs/readme-sync-main",
+      "old_sha256": "a4ffade2d5040ffd8abcf75907c2a702b335716fad43b0cc83b6ebbbb943f5bd",
+      "new_sha256": "6bec5c89eb9ff4f70cb0256aed805261a1f243267ee4856bc2c70f90d652e0f5",
+      "source": "chore/kb-sync-v100-v101",
       "class": "A",
       "status": "committed"
     },
@@ -3589,6 +3589,78 @@
       "old_sha256": "922d6907d454afb67e89882f72c8cd019506d6381e32ca9060737a72982c8ff4",
       "new_sha256": "5a8d5cdc9da75c8854d9f69dfda49d8021cb7414e428aaec0fefa688a6b15f50",
       "source": "release/pr-16-20-31",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "README.en.md",
+      "old_sha256": "3af6b3f7be9e1e6062558691c4fd891ee4059e7cff9bacea75183486b0e27788",
+      "new_sha256": "5989d0afe5ef6d00f9c9608cbb0658ac8dd8bf5be36fff8f09241e5a4ae26e76",
+      "source": "chore/kb-sync-v100-v101",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "README.zh-TW.md",
+      "old_sha256": "72bc28604c7ebdb3254a88705003968b31a38636094c706f974cf38955988693",
+      "new_sha256": "7c6b6f5239332830cd59736f023d798a9535302f631ac1d1229825297e1500fd",
+      "source": "chore/kb-sync-v100-v101",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "NOTICE",
+      "old_sha256": "fae070364c8364d489387f60eb44ac57deeeec093ebc80da78a17e9d01c1c04d",
+      "new_sha256": "a19b708a757a9e3a036b210b83f1dfd13021612b654804a1222597eedbeded28",
+      "source": "chore/compliance-notice-attribution",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoUsbHost/UsbHostPinDPolicy.h",
+      "old_sha256": "4fd2088aff6b4acfec8c8c34b080a30740e577f432bc8c9a99bf31d13628badd",
+      "new_sha256": "3a73d78f44965202cab517b26f25ed5522d5a79059863ce16322a32504052114",
+      "source": "chore/compliance-notice-attribution",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoUsbHost/XhciPeripheralPower.h",
+      "old_sha256": "7e687632ca95398bffb8edc60eb47f6a1548fc1d8724fa016671b65893011a59",
+      "new_sha256": "35cd535a31940e287e2109ec4d4475c47fe65df233383c3563a642257639fd33",
+      "source": "chore/compliance-notice-attribution",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoUsbHost/tests/test_usbhost_pind_qmp_host.cpp",
+      "old_sha256": "89a02a0d11051fc90045d5e3a019f43b528ac6999ac338121ca715f7a3883aed",
+      "new_sha256": "d53557fcb48efc67ce3e1a58b8020bd7e0c7e2788c1f51fbf4497b54de3870e0",
+      "source": "chore/compliance-notice-attribution",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoUsbHost/tests/test_xhci_peripherals_power_host.cpp",
+      "old_sha256": "1f9fbd5a014bf7e7478c52eafb6fa04220281b76b2e4e2ab8e065073176d96a8",
+      "new_sha256": "288292500c7e8a28441624d3483c2e0b2c301e6f9f3a4a0530c86c9c8ad9e6bd",
+      "source": "chore/compliance-notice-attribution",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoCamera/PianoRpmhIrqOnly.h",
+      "old_sha256": "22f40a61abafe0f3fa7dbcc5caa940922984d91e6eb0f51eaa1b564b4d815d4e",
+      "new_sha256": "22f40a61abafe0f3fa7dbcc5caa940922984d91e6eb0f51eaa1b564b4d815d4e",
+      "source": "chore/compliance-notice-attribution",
+      "class": "A",
+      "status": "committed"
+    },
+    {
+      "path": "drivers/PianoCamera/PianoRscIrq.h",
+      "old_sha256": "cce9d0c4c9665faab7b5ceeca7f37ec25937ee2bb5cb3696305d46489cf91fa4",
+      "new_sha256": "cce9d0c4c9665faab7b5ceeca7f37ec25937ee2bb5cb3696305d46489cf91fa4",
+      "source": "chore/compliance-notice-attribution",
       "class": "A",
       "status": "committed"
     },

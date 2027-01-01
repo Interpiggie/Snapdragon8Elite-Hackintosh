@@ -16,6 +16,12 @@ Upstream and referenced open-source projects (alphabetical)
   boot and kernel reference.
 - apple-oss-distributions/xnu (https://github.com/apple-oss-distributions/xnu)
   — Apple open-source XNU, rel/xnu-12377, APSL 2.0. k27 kernel base.
+- counhopig/xiaomipad-8pro-macos-linux (https://github.com/counhopig/xiaomipad-8pro-macos-linux)
+  — GPL-2.0-or-later (strictly isolated to drivers/PianoCamera/ and
+  tooling/camera/extension/). Spectra TFE 980 NV12 1080p30 ISP, GT9764
+  VCM autofocus, and front portrait metering ported from commit
+  161d1287ec686a90bfab8bbd08c2f2060fbfb9f3 (see drivers/PianoCamera/UPSTREAM
+  and tooling/camera/extension/NOTICE).
 - Droid-VM/macOS-DroidVM (https://github.com/Droid-VM/macOS-DroidVM) —
   k27 kernel, KC toolchain, and seed lineage (org.droidvm.run.0 boot job).
 - gdsjzh/SnapMetal (https://github.com/gdsjzh/SnapMetal) — native
@@ -23,8 +29,22 @@ Upstream and referenced open-source projects (alphabetical)
 - IssacL04/UniXNU-sm8750-common (https://github.com/IssacL04/UniXNU-sm8750-common)
   — Sm8750Platform kits; license as recorded in that repository.
 - lenzhang/UniXNU-xiaomipad8pro (https://github.com/lenzhang/UniXNU-xiaomipad8pro)
-  — device source base. BSD-2-Clause-Patent, Copyright (c) 2026 Leo
-  Zhang. Modifications in the mccding fork remain under the same license.
+  — initial device driver baseline prior to the 2026-12-20 decoupling:
+  - BSD-2-Clause-Patent, Copyright (c) 2026 Leo Zhang:
+    drivers/{PianoAudio,PianoAuto,PianoBacklight,PianoBluetooth,PianoDp,
+    PianoDpu,PianoDwc3,PianoIR,PianoInput,PianoKeyboard,PianoMicNS,
+    PianoPolicy,PianoPower,PianoSensors,PianoThermal,PianoTorch,
+    PianoTouch,PianoUsbHost,PianoUsbHostStandIn,PianoVideo,PianoWifi,
+    PianoXhciHost,NativeGopDisplay,NativeSoftGpu,NativeSoftMetal,
+    NativeRamBlock,NativeUfs,PianoA830/board} and early k27/firmware
+    scaffolding. Per-directory LICENSE/UPSTREAM files and original
+    copyright headers are retained.
+  - GPL-2.0-or-later (strictly isolated to the camera subtree):
+    drivers/PianoCamera/ and tooling/camera/extension/{CameraOutput.h,
+    PianoCameraExtension.m,tests/provider_host.m} (origin UniXNU-piano
+    commits 87bc68f2 / db63836ae7da5cd70731462f93905010d8fcd364 and
+    counhopig/xiaomipad-8pro-macos-linux commit
+    161d1287ec686a90bfab8bbd08c2f2060fbfb9f3).
 - mesa/mesa (https://gitlab.freedesktop.org/mesa/mesa) — freedreno /
   ir3 / adreno_pm4 userspace components; MIT and other licenses as
   marked in the Mesa source tree.
