@@ -5,13 +5,13 @@
 <h1 align="center">Snapdragon8Elite-Hackintosh</h1>
 
 <p align="center">
-  <b>v1.0.0-rc · Spinning Earth（旋转地球）</b><br>
+  <b>v1.0.1-rc · 升级自愈与全系视频硬解</b><br>
   <b>我们主宰比赛。</b> 在小米平板 8 Pro 上直启裸金属原生 macOS 27.3（26C5035r）<br>
   SM8750 · 8 核 Oryon · 144 Hz TurnipMetal · 纯 Linux 一键图形安装器
 </p>
 
 <p align="center">
-  <a href="https://github.com/mccding/Snapdragon8Elite-Hackintosh/releases/latest"><img src="https://img.shields.io/badge/Download-v1.0.0--rc%20Spinning%20Earth-0f766e?style=flat-square" alt="Download v1.0.0-rc"></a>
+  <a href="https://github.com/mccding/Snapdragon8Elite-Hackintosh/releases/latest"><img src="https://img.shields.io/badge/Download-v1.0.1--rc-0f766e?style=flat-square" alt="Download v1.0.1-rc"></a>
   <img src="https://img.shields.io/badge/SoC-SM8750%20Snapdragon%208%20Elite-111827?style=flat-square" alt="SM8750">
   <img src="https://img.shields.io/badge/GPU-144%20Hz%20TurnipMetal-b45309?style=flat-square" alt="144 Hz TurnipMetal">
   <img src="https://img.shields.io/badge/macOS-27.3%20(26C5035r)-1f2937?style=flat-square" alt="macOS 27.3">

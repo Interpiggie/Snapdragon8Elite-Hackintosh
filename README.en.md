@@ -5,13 +5,13 @@
 <h1 align="center">Snapdragon8Elite-Hackintosh</h1>
 
 <p align="center">
-  <b>v1.0.0-rc · Spinning Earth</b><br>
+  <b>v1.0.1-rc · Dual-Boot Self-Heal & Full-ROM Video Decode</b><br>
   <b>We Own The Game.</b> Bare-metal native macOS 27.3 (26C5035r) on Xiaomi Pad 8 Pro<br>
   SM8750 · 8-core Oryon · 144 Hz TurnipMetal · Pure-Linux One-Click Graphical Installer
 </p>
 
 <p align="center">
-  <a href="https://github.com/mccding/Snapdragon8Elite-Hackintosh/releases/latest"><img src="https://img.shields.io/badge/Download-v1.0.0--rc%20Spinning%20Earth-0f766e?style=flat-square" alt="Download v1.0.0-rc"></a>
+  <a href="https://github.com/mccding/Snapdragon8Elite-Hackintosh/releases/latest"><img src="https://img.shields.io/badge/Download-v1.0.1--rc-0f766e?style=flat-square" alt="Download v1.0.1-rc"></a>
   <img src="https://img.shields.io/badge/SoC-SM8750%20Snapdragon%208%20Elite-111827?style=flat-square" alt="SM8750">
   <img src="https://img.shields.io/badge/GPU-144%20Hz%20TurnipMetal-b45309?style=flat-square" alt="144 Hz TurnipMetal">
   <img src="https://img.shields.io/badge/macOS-27.3%20(26C5035r)-1f2937?style=flat-square" alt="macOS 27.3">

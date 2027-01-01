@@ -1136,3 +1136,10 @@ Linux 全链路和设备验证仍须使用相应构建产物的独立清单。
 - `drivers/PianoUsbHost/tests/test_xhci_peripherals_power_host.cpp`: `1f9fbd5a014bf7e7478c52eafb6fa04220281b76b2e4e2ab8e065073176d96a8` -> `288292500c7e8a28441624d3483c2e0b2c301e6f9f3a4a0530c86c9c8ad9e6bd` (12054 bytes, Class A, `committed`)
 - `drivers/include/PianoRpmhIrqOnly.h` -> `drivers/PianoCamera/PianoRpmhIrqOnly.h`: `22f40a61abafe0f3fa7dbcc5caa940922984d91e6eb0f51eaa1b564b4d815d4e` -> `22f40a61abafe0f3fa7dbcc5caa940922984d91e6eb0f51eaa1b564b4d815d4e` (1389 bytes, Class A, `committed`)
 - `drivers/include/PianoRscIrq.h` -> `drivers/PianoCamera/PianoRscIrq.h`: `cce9d0c4c9665faab7b5ceeca7f37ec25937ee2bb5cb3696305d46489cf91fa4` -> `cce9d0c4c9665faab7b5ceeca7f37ec25937ee2bb5cb3696305d46489cf91fa4` (2409 bytes, Class A, `committed`)
+
+### KB sync: register v1.0.0-rc and v1.0.1-rc snapshots (2027-01-01)
+
+- `README.md`: `0c34ee447265c0adbee2e32a4a652f33d38ce229de6baab0a22e569dcbc67621` -> `31f84e03b8b0380d16821239574098cc455a0942d0fc004fd60dfc55c791b024` (10830 bytes, Class A, `committed`)
+- `README.en.md`: `3af6b3f7be9e1e6062558691c4fd891ee4059e7cff9bacea75183486b0e27788` -> `5989d0afe5ef6d00f9c9608cbb0658ac8dd8bf5be36fff8f09241e5a4ae26e76` (11155 bytes, Class A, `committed`)
+- `README.zh-TW.md`: `72bc28604c7ebdb3254a88705003968b31a38636094c706f974cf38955988693` -> `7c6b6f5239332830cd59736f023d798a9535302f631ac1d1229825297e1500fd` (10832 bytes, Class A, `committed`)
+- `docs/kb/current-state.md`: `a4ffade2d5040ffd8abcf75907c2a702b335716fad43b0cc83b6ebbbb943f5bd` -> `6bec5c89eb9ff4f70cb0256aed805261a1f243267ee4856bc2c70f90d652e0f5` (7613 bytes, Class A, `committed`)

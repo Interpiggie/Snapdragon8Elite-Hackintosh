@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-31",
   "note": "Version history of the project. Each release keeps an immutable snapshot directory under docs/kb/<tag>/ holding current-state.md, state.json, and the issues recorded at that point. The live working state is docs/kb/current-state.md.",
   "versions": [
     {
@@ -78,6 +78,20 @@
       "date": "2026-12-28",
       "summary": "Patch release: fix SIGPIPE (141) false failure in tooling/linux/bootstrap-k27-linux.sh ArmCpu SGI verification under set -euo pipefail by capturing llvm-objdump output before grep and matching both icc_sgi1r_el1 and s3_0_c12_c11_5.",
       "snapshot": "v0.7.6.1-20261228"
+    },
+    {
+      "tag": "v1.0.0-rc",
+      "date": "2026-12-30",
+      "summary": "Release candidate (Spinning Earth): bare-metal macOS 27.3 (26C5035r) on Xiaomi Pad 8 Pro (SM8750, 8/12/16/24 GB RAM, 256/512/1024 GB storage) with a pure-Linux one-click graphical installer (fastboot boot piano-installer.img), 144 Hz Adreno 830 rendering pipeline, Ed25519-verified asset downloads, Silk2 60 FPS UEFI dual-boot menu with BootGuard auto-rollback, dual 1080p30 cameras, Touch ID, 67W MiPPS fast charging, deep sleep, Wi-Fi 7, Bluetooth, quad speakers, pogo keyboard/trackpad, PianoStatus, and optional RecognizeMe-piano Face ID. Tagged at b936197.",
+      "snapshot": "v1.0.0-rc-20261230",
+      "commit": "b936197"
+    },
+    {
+      "tag": "v1.0.1-rc",
+      "date": "2026-12-31",
+      "summary": "Release candidate: dual-boot self-heal and one-click Back to Android restore (5-button installer bar preserving FBE userdata), universal 8/12/16/24 GB dynamic RAM adoption with +530 MiB region0 reclaim, full HyperOS 4 ROM hardware video decode (PianoVideo multi-version firmware fingerprints with TrustZone PAS(9) fallback and OTA firmware self-heal), read-only PianoProject OTA overlay architecture, 7-tier HiDPI with ColorSync, PianoStatus performance profile switching, third-party PD/QC fast charge, splash animation refresh, and installer download/resume/PIANOESP hardening on the 144 Hz Adreno 830 rendering pipeline. Public tag at 4e6fbb4.",
+      "snapshot": "v1.0.1-rc-20261231",
+      "commit": "4e6fbb4"
     }
   ]
 }
